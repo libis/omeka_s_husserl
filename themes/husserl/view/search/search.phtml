@@ -85,7 +85,7 @@ Find links to related publications and available transcriptions to support your 
     <div class="search__search-section search-section">
         <h4 class="search-section__search-section-title search-section-title h4"><?= $translate("Search");?></h4>
         <div class="search-section__search-form-simple search-form-simple active">
-            <form class="search-form-simple__search-form-simple-form search-form-simple-form" action="<?= $site->url();?>/search" id="search-form">
+            <form class="search-form-simple__search-form-simple-form search-form-simple-form" action="<?= $site->url();?>s/husserl/search" id="search-form">
                 <div class="search-section__search-bar search-bar">
                     <input class="search-bar__search-bar-input search-bar-input big-body-text" value="<?= (isset($_GET['q']) && $_GET['q'] !== '') ? htmlspecialchars($_GET['q']) : ''; ?>" type="text" name="q" id="q" placeholder="<?= $translate("Search");?>" aria-label="">
                     <div class="serach-bar__search-bar-controls search-bar-controls">
@@ -123,7 +123,7 @@ Find links to related publications and available transcriptions to support your 
                     <div class="search-nav__nav-aside-item nav-aside-item middle-item">
                         <p class="nav-aside-item__nav-aside-item-text nav-aside-item-text">|</p>
                     </div>
-                    <div onclick="handleClickAsideNav(this)" data-link="<?= $site->url() ?>/item/browse" class="search-nav__nav-aside-item nav-aside-item browse-item-nav">
+                    <div onclick="handleClickAsideNav(this)" data-link="<?= $site->url() ?>item/browse" class="search-nav__nav-aside-item nav-aside-item browse-item-nav">
                         <p class="nav-aside-item__nav-aside-item-text nav-aside-item-text">Browse</p>
                         <div class="nav-aside-item__nav-aside-item-icon nav-aside-item-icon browse-icon">
                             <svg width="31" height="30" viewBox="0 0 31 30" fill="none" xmlns="http://www.w3.org/2000/svg">

@@ -138,8 +138,8 @@ $this->htmlElement('body')->appendAttribute('class', 'page');
                     // check if value is empty but needed to be shown in the front-end ==> not available
                     else if (!isset($itemValues[$key]) && in_array($key, ["schema:pagination", "schema:dateCreated", "schema:significantLinks", "schema:creator", "schema:contributor"])) {                                            
                       $label = $templateProperty->alternateLabel() ?: $property->label();
-                      if($key == "schema:significantLinks") {
-                        $url = $itemValues["schema:contentUrl"]['values'][1]->value();
+                      if($key == "schema:significantLinks" && isset($itemValues["schema:ContentUrl"])) {
+                        $url = $itemValues["schema:contentUrl"]['values'][1]?->value();
 
                         $values = [[
                           '@type'   => 'uri',
@@ -283,21 +283,26 @@ $this->htmlElement('body')->appendAttribute('class', 'page');
     <?php endif; ?>
     <?php 
       $parentFolder = $item->value('schema:isPartOf', ['type' => 'resource']);
-      $parentid = $parentFolder->valueResource()->id();            
-      $results = $this->api()->search('items', [
-        'property' => [[
-            'property' => 'schema:isPartOf',
-            'type'     => 'res',
-            'text'     => $parentid,
-        ]],
-        'sort_by'    => 'random',
-        'limit'   => 13,
-      ])->getContent();            
-      $results = array_values(array_filter(
-        $results,
-        fn ($i) => $i->id() !== $item->id()
-      ));
-      $children = array_slice($results, 0, 12);
+      if($parentFolder) {
+        $parentid = $parentFolder->valueResource()->id();            
+        $results = $this->api()->search('items', [
+          'property' => [[
+              'property' => 'schema:isPartOf',
+              'type'     => 'res',
+              'text'     => $parentid,
+          ]],
+          'sort_by'    => 'random',
+          'limit'   => 13,
+        ])->getContent();            
+        $results = array_values(array_filter(
+          $results,
+          fn ($i) => $i->id() !== $item->id()
+        ));
+        $children = array_slice($results, 0, 12);
+      }
+      else {
+        $children = [];
+      }
     ?>
     <?php if(count($children) != 0): ?>
       <div class="item-information__item-other-pages-section item-other-pages-section">

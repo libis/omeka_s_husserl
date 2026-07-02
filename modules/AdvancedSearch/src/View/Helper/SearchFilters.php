@@ -21,7 +21,7 @@ class SearchFilters extends AbstractHelper
     /**
      * The default partial view script.
      */
-    const PARTIAL_NAME = 'common/search-filters';
+    const PARTIAL_NAME = 'common/search-filters-links';
 
     /**
      * @var string
@@ -126,6 +126,7 @@ class SearchFilters extends AbstractHelper
             $this->query['submit'],
             $this->query['__searchConfig'],
             $this->query['__searchQuery'],
+            $this->query['__partialOptions'],
             $this->query['__original_query'],
         );
 
@@ -152,8 +153,10 @@ class SearchFilters extends AbstractHelper
             switch ($key) {
                 // Fulltext
                 case 'fulltext_search':
+                    // Always shown first, before any other filter, regardless
+                    // of the order of keys in the cleaned query.
                     $filterLabel = $translate('Search full-text'); // @translate
-                    $filters[$filterLabel][$this->urlQuery($key)] = $value;
+                    $filters = [$filterLabel => [$this->urlQuery($key) => $value]] + $filters;
                     break;
 
                 // Search by class
@@ -243,7 +246,7 @@ class SearchFilters extends AbstractHelper
                         }
                         $filters[$filterLabel][$this->urlQuery($key, $subKey)] = $noValue
                             ? $queryTypesLabels[$queryType]
-                            : implode(', ', $this->checkAndFlatArray($text));
+                            : implode(', ', array_filter($this->checkAndFlatArray($text), fn ($v) => $v !== '' && $v !== null));
                         ++$index;
                     }
                     break;
@@ -526,10 +529,10 @@ class SearchFilters extends AbstractHelper
 
                 case 'rft':
                     // TODO Label for rft search filter depends on the search config.
-                    $filterLabel = $value === 'record'
+                    $filterLabel = $translate('Search type'); // @translate
+                    $filters[$filterLabel][$this->urlQuery($key)] = $value === 'record'
                         ? $translate('Record only') // @translate
                         : $translate('Full text'); // @translate
-                    $filters[$filterLabel][$this->urlQuery($key)] = '';
                     break;
 
                 default:
@@ -559,8 +562,22 @@ class SearchFilters extends AbstractHelper
         );
         $filters = $result['filters'];
 
+        $partialOptions = is_array($query['__partialOptions'] ?? null) ? $query['__partialOptions'] : [];
+        $mode = $this->searchConfig
+            ? $this->searchConfig->subSetting('results', 'search_filters_mode', 'link_remove')
+            : 'link_remove';
+        // Caller-provided "show_field_label" wins; otherwise read from the
+        // search config so callers do not have to forward it on every call.
+        $showFieldLabel = array_key_exists('show_field_label', $partialOptions)
+            ? (bool) $partialOptions['show_field_label']
+            : ($this->searchConfig
+                ? (bool) $this->searchConfig->subSetting('results', 'search_filters_field_label', true)
+                : true);
+
         return $view->partial($partialName, [
             'filters' => $filters,
+            'show_field_label' => $showFieldLabel,
+            'mode' => $mode,
         ]);
     }
 
@@ -568,8 +585,18 @@ class SearchFilters extends AbstractHelper
     {
         $view = $this->getView();
         $plugins = $view->getHelperPluginManager();
+        $api = $plugins->get('api');
         $translate = $plugins->get('translate');
         $dataTypeHelper = $plugins->get('dataType');
+
+        // Linked resource titles are displayed in the current site locale, so
+        // multilingual bounce-link filters show the right language. There is no
+        // site locale in admin, so the default title is kept there.
+        $status = $plugins->get('status');
+        $titleLocale = $status->isSiteRequest()
+            ? trim((string) $view->siteSetting('locale'))
+            : '';
+        $titleLocale = $titleLocale !== '' ? $titleLocale : null;
 
         $engineAdapter = $this->searchConfig ? $this->searchConfig->engineAdapter() : null;
         $availableFields = $engineAdapter
@@ -621,7 +648,10 @@ class SearchFilters extends AbstractHelper
         $linkIds = array_unique(array_filter(array_map('intval', $linkIds)));
         $linkUris = array_unique(array_filter($linkUris));
 
-        if ($linkIds) {
+        // Consolidate resource ID queries: $linkIds and $vrIds both query the
+        // Resource table for id => title mapping. Query once and split results.
+        $allResourceIds = array_unique(array_merge($linkIds, $vrIds));
+        if ($allResourceIds) {
             // Currently, "resources" cannot be searched, so use adapter
             // directly. Rights are managed.
             /** @var \Doctrine\ORM\EntityManager $entityManager */
@@ -634,13 +664,34 @@ class SearchFilters extends AbstractHelper
                 ->select('omeka_root.id', 'omeka_root.title')
                 ->from(\Omeka\Entity\Resource::class, 'omeka_root')
                 ->where($qb->expr()->in('omeka_root.id', ':ids'))
-                ->setParameter('ids', $linkIds, \Doctrine\DBAL\Connection::PARAM_INT_ARRAY);
+                ->setParameter('ids', $allResourceIds, \Doctrine\DBAL\Connection::PARAM_INT_ARRAY);
             if ($isAnonymous) {
                 $qb
                     ->andWhere($qb->expr()->eq('omeka_root.isPublic', ':is_public'))->setParameter('is_public', 1);
             }
             // Do not store unknown ids (may be removed or private).
-            $linkIds = array_filter(array_column($qb->getQuery()->getScalarResult(), 'title', 'id'));
+            $allResourceTitles = array_filter(array_column($qb->getQuery()->getScalarResult(), 'title', 'id'));
+
+            // Display linked resource titles in the site locale when available
+            // (fallback to the default title above), respecting each resource
+            // template title property.
+            if ($titleLocale) {
+                $defaultTitlePropertyId = (int) $plugins->get('easyMeta')()->propertyId('dcterms:title');
+                $allResourceTitles = $this->localizeResourceTitles(
+                    $entityManager->getConnection(),
+                    $allResourceTitles,
+                    $titleLocale,
+                    $defaultTitlePropertyId
+                );
+            }
+
+            // Split results back into original variables.
+            $linkIds = array_intersect_key($allResourceTitles, array_flip($linkIds));
+            $vrIds = array_intersect_key($allResourceTitles, array_flip($vrIds));
+            unset($allResourceTitles);
+        } else {
+            $linkIds = [];
+            $vrIds = [];
         }
 
         if ($linkUris) {
@@ -665,31 +716,27 @@ class SearchFilters extends AbstractHelper
             $linkUris = array_filter(array_column($qb->getQuery()->getScalarResult(), 'value', 'uri'));
         }
 
-        if ($vrIds) {
-            // Currently, "resources" cannot be searched, so use adapter
-            // directly. Rights are managed.
-            /** @var \Doctrine\ORM\EntityManager $entityManager */
-            $services ??= $this->searchConfig
-                ? $this->searchConfig->getServiceLocator()
-                : $view->api()->read('vocabularies', 1)->getContent()->getServiceLocator();
-            $entityManager = $services->get('Omeka\EntityManager');
-            $qb = $entityManager->createQueryBuilder();
-            $qb
-                ->select('omeka_root.id', 'omeka_root.title')
-                ->from(\Omeka\Entity\Resource::class, 'omeka_root')
-                ->where($qb->expr()->in('omeka_root.id', ':ids'))
-                ->setParameter('ids', $vrIds, \Doctrine\DBAL\Connection::PARAM_INT_ARRAY);
-            if ($isAnonymous) {
-                $qb
-                   ->andWhere($qb->expr()->eq('omeka_root.isPublic', ':is_public'))->setParameter('is_public', 1);
-            }
-            // Do not store unknown ids (may be removed or private).
-            $vrIds = array_filter(array_column($qb->getQuery()->getScalarResult(), 'title', 'id'));
-        }
-
         $queryTypesLabels = $this->getQueryTypesLabels();
         $searchFormAdvancedLabels = array_column($searchFormSettings['advanced']['fields'] ?? [], 'label', 'value');
         $fieldFiltersLabels = array_replace($fieldLabels, array_filter($searchFormAdvancedLabels));
+
+        // Map of indexed value => admin-defined display label, per field. Used
+        // to replace raw values (e.g. "1") with readable text (e.g. "Only with
+        // image") in active filter chips, without touching the index or the
+        // querier. Applied identically for InternalQuerier and SolariumQuerier.
+        // Each filter config may carry inline value_labels and/or a
+        // value_labels_table (module Table) reference, both resolved here.
+        $valueLabelsByField = [];
+        foreach ($searchFormSettings['filters'] ?? [] as $filterConfig) {
+            $field = $filterConfig['field'] ?? null;
+            if (!is_string($field) || $field === '') {
+                continue;
+            }
+            $resolved = SearchResources::resolveValueLabels($filterConfig, $api);
+            if ($resolved) {
+                $valueLabelsByField[$field] = $resolved;
+            }
+        }
 
         $index = 0;
         foreach ($filterFilters as $subKey => $queryRow) {
@@ -782,7 +829,33 @@ class SearchFilters extends AbstractHelper
                 }
             }
 
-            $filters[$filterLabel][$this->urlQuery('filter', $subKey, !empty($queryRow['is_form_filter']))] = implode(', ', $vals);
+            $vals = array_filter($vals, fn ($v) => $v !== '' && $v !== null);
+
+            // Skip filters that have no displayable value (empty pill avoid).
+            if (!$vals && !$isWithoutValue) {
+                continue;
+            }
+
+            // Apply per-field value_labels mapping when defined. Multi-field
+            // filters merge labels of all referenced fields; first match wins.
+            $valueLabels = [];
+            foreach (is_array($queryFields) ? $queryFields : [$queryFields] as $qf) {
+                if ($qf !== null && $qf !== '' && !empty($valueLabelsByField[$qf]) && is_array($valueLabelsByField[$qf])) {
+                    $valueLabels += $valueLabelsByField[$qf];
+                }
+            }
+            if ($valueLabels) {
+                $vals = array_map(function ($v) use ($valueLabels, $translate) {
+                    $key = (string) $v;
+                    return array_key_exists($key, $valueLabels) && $valueLabels[$key] !== ''
+                        ? $translate($valueLabels[$key])
+                        : $v;
+                }, $vals);
+            }
+
+            $filters[$filterLabel][$this->urlQuery('filter', $subKey, !empty($queryRow['is_form_filter']))] = $isWithoutValue
+                ? ''
+                : implode(', ', $vals);
 
             if (!isset($queryRow['replaced_filter_key'])
                 && isset($queryRow['replaced_field'])
@@ -794,6 +867,65 @@ class SearchFilters extends AbstractHelper
         }
 
         return $filters;
+    }
+
+    /**
+     * Replace resource titles with their value in a given language when it
+     * exists, respecting each resource template title property (default
+     * dcterms:title). Resources without a localized title are left unchanged.
+     *
+     * A single query is used for all ids.
+     *
+     * @param array $resourceTitles Map of resource id => default title.
+     * @return array Same map, with localized titles where available.
+     */
+    protected function localizeResourceTitles(
+        \Doctrine\DBAL\Connection $connection,
+        array $resourceTitles,
+        string $locale,
+        int $defaultTitlePropertyId
+    ): array {
+        if (!$resourceTitles || $locale === '' || !$defaultTitlePropertyId) {
+            return $resourceTitles;
+        }
+
+        $sql = <<<'SQL'
+SELECT `value`.resource_id AS id, `value`.value AS title
+FROM `value`
+INNER JOIN resource ON resource.id = `value`.resource_id
+LEFT JOIN resource_template ON resource_template.id = resource.resource_template_id
+WHERE `value`.resource_id IN (:ids)
+    AND `value`.lang = :lang
+    AND `value`.value IS NOT NULL
+    AND `value`.property_id = COALESCE(resource_template.title_property_id, :defaultProp)
+ORDER BY `value`.id ASC
+SQL;
+        $rows = $connection->executeQuery(
+            $sql,
+            [
+                'ids' => array_keys($resourceTitles),
+                'lang' => $locale,
+                'defaultProp' => $defaultTitlePropertyId,
+            ],
+            [
+                'ids' => \Doctrine\DBAL\Connection::PARAM_INT_ARRAY,
+            ]
+        )->fetchAllAssociative();
+
+        $seen = [];
+        foreach ($rows as $row) {
+            $id = (int) $row['id'];
+            if (isset($seen[$id]) || !isset($resourceTitles[$id])) {
+                continue;
+            }
+            $title = trim((string) $row['title']);
+            if ($title !== '') {
+                $seen[$id] = true;
+                $resourceTitles[$id] = $title;
+            }
+        }
+
+        return $resourceTitles;
     }
 
     /**

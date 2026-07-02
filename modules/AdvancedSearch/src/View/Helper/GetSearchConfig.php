@@ -12,7 +12,7 @@ class GetSearchConfig extends AbstractHelper
      *
      * The search config should be available in the current site or in admin.
      */
-    public function __invoke($searchConfigIdOrSlug = null, string $resourceName = null): ?SearchConfigRepresentation
+    public function __invoke($searchConfigIdOrSlug = null, ?string $resourceName = null): ?SearchConfigRepresentation
     {
         // Most of the time, only the current main search config is stored.
         static $searchConfigs = [];
@@ -41,6 +41,7 @@ class GetSearchConfig extends AbstractHelper
             'item_sets' => 'advancedsearch_item_sets_config',
             'annotations' => 'advancedsearch_annotations_config',
             'value_annotations' => 'advancedsearch_value_annotations_config',
+            'digital_objects' => 'advancedsearch_digital_objects_config',
         ];
 
         $originalCacheKey = $cacheKey;
@@ -50,7 +51,7 @@ class GetSearchConfig extends AbstractHelper
                 $configKey = $configKeys[$resourceName] ?? 'advancedsearch_main_config';
                 try {
                     $searchConfigIdOrSlug = $siteSetting($configKey);
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
                     $defaultSiteId = $plugins->get('defaultSite')('id');
                     $searchConfigIdOrSlug = $siteSetting($configKey, null, $defaultSiteId);
                 }
@@ -77,7 +78,7 @@ class GetSearchConfig extends AbstractHelper
         if ($isSiteRequest) {
             try {
                 $availables = $siteSetting('advancedsearch_configs', []);
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 // When Common is upgrading, DefaultSite is not available, and
                 // many features of the module anyway.
                 if (!$plugins->has('defaultSite')) {
@@ -88,7 +89,7 @@ class GetSearchConfig extends AbstractHelper
                     return null;
                 }
                 $availables = $siteSetting('advancedsearch_configs', [], $defaultSiteId);
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 return null;
             }
             $allConfigs = array_intersect_key($allConfigs, array_flip($availables));

@@ -31,6 +31,7 @@
 namespace AdvancedSearch\Controller\Admin;
 
 use AdvancedSearch\EngineAdapter\Manager as EngineAdapterManager;
+use AdvancedSearch\Entity\SearchEngine;
 use AdvancedSearch\Form\Admin\SearchEngineConfigureForm;
 use AdvancedSearch\Form\Admin\SearchEngineForm;
 use Common\Stdlib\PsrMessage;
@@ -78,7 +79,7 @@ class SearchEngineController extends AbstractActionController
                 'Search index "{name}" created.', // @translate
                 ['name' => $searchEngine->name()]
             ));
-            return $this->redirect()->toUrl($searchEngine->url('edit'));
+            return $this->redirect()->toUrl($searchEngine->adminUrl('edit'));
         }
         return $view;
     }
@@ -104,8 +105,11 @@ class SearchEngineController extends AbstractActionController
 
         // Passing option requires a factory to avoids the error in laminas.
         $adapter = $this->engineAdapterManager->get($engineAdapterName);
+        $isAdapterInternal = $adapter instanceof \AdvancedSearch\EngineAdapter\Internal;
+
         $form = $this->getForm(SearchEngineConfigureForm::class, [
             'search_engine_id' => $id,
+            'is_adapter_internal' => $isAdapterInternal,
         ]);
 
         $adapterFieldset = $adapter->getConfigFieldset();
@@ -119,6 +123,7 @@ class SearchEngineController extends AbstractActionController
         }
         $data = $searchEngine->getSettings() ?: [];
         $data['o:name'] = $searchEngine->getName();
+
         $form->setData($data);
 
         $view = new ViewModel([
@@ -144,8 +149,15 @@ class SearchEngineController extends AbstractActionController
                 'Search index "{name}" successfully configured.',  // @translate
                 ['name' => $searchEngine->getName()]
             ));
-            $this->messenger()->addWarning('Don’t forget to run the indexation of the search engine.'); // @translate
+
+            if ($this->isIndexingEnabled($searchEngine)) {
+                $this->messenger()->addWarning('Don’t forget to run the indexation of the search engine.'); // @translate
+            }
             return $this->redirect()->toRoute('admin/search-manager', ['action' => 'browse'], true);
+        }
+
+        if (!$this->isIndexingEnabled($searchEngine)) {
+            $this->messenger()->addWarning('Indexing is disabled for this search engine'); // @translate
         }
 
         return $view;
@@ -181,6 +193,7 @@ class SearchEngineController extends AbstractActionController
         $searchEngine = $this->api()->read('search_engines', $searchEngineId)->getContent();
 
         $clearIndex = (bool) $this->params()->fromPost('clear_index');
+        $clearFullIndex = (bool) $this->params()->fromPost('clear_full_index');
         $startResourceId = (int) $this->params()->fromPost('start_resource_id');
         $resourcesByBatch = (int) $this->params()->fromPost('resources_by_batch');
         $sleepAfterLoop = (int) $this->params()->fromPost('sleep_after_loop');
@@ -213,6 +226,7 @@ class SearchEngineController extends AbstractActionController
         $jobArgs = [];
         $jobArgs['search_engine_ids'] = [$searchEngine->id()];
         $jobArgs['clear_index'] = $clearIndex;
+        $jobArgs['clear_full_index'] = $clearFullIndex;
         $jobArgs['start_resource_id'] = $startResourceId;
         $jobArgs['resources_by_batch'] = $resourcesByBatch;
         $jobArgs['sleep_after_loop'] = $sleepAfterLoop;
@@ -231,12 +245,12 @@ class SearchEngineController extends AbstractActionController
             'Indexing of "{name}" started in job {link_job}#{job_id}{link_end} ({link_log}logs{link_end}).', // @translate
             [
                 'name' => $searchEngine->name(),
-                'link_job' => sprintf('<a href="%1$s">', $urlPlugin->fromRoute('admin/id', ['controller' => 'job', 'id' => $job->getId()])),
+                'link_job' => sprintf('<a href="%1$s">', htmlspecialchars($urlPlugin->fromRoute('admin/id', ['controller' => 'job', 'id' => $job->getId()]))),
                 'job_id' => $job->getId(),
                 'link_end' => '</a>',
                 'link_log' => class_exists('Log\Module', false)
-                    ? sprintf('<a href="%1$s">', $urlPlugin->fromRoute('admin/default', ['controller' => 'log'], ['query' => ['job_id' => $job->getId()]]))
-                    : sprintf('<a href="%1$s" target="_blank">', $urlPlugin->fromRoute('admin/id', ['controller' => 'job', 'action' => 'log', 'id' => $job->getId()])),
+                    ? sprintf('<a href="%1$s">', htmlspecialchars($urlPlugin->fromRoute('admin/default', ['controller' => 'log'], ['query' => ['job_id' => $job->getId()]])))
+                    : sprintf('<a href="%1$s" target="_blank" rel="noopener noreferrer">', htmlspecialchars($urlPlugin->fromRoute('admin/id', ['controller' => 'job', 'action' => 'log', 'id' => $job->getId()]))),
             ]
         );
         $message->setEscapeHtml(false);
@@ -282,5 +296,11 @@ class SearchEngineController extends AbstractActionController
             }
         }
         return $this->redirect()->toRoute('admin/search-manager');
+    }
+
+    protected function isIndexingEnabled(SearchEngine $searchEngine): bool
+    {
+        $settings = $searchEngine->getSettings();
+        return filter_var($settings['is_indexing_enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
     }
 }

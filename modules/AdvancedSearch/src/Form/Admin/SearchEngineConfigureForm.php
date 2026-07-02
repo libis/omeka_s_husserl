@@ -37,6 +37,8 @@ class SearchEngineConfigureForm extends Form
 {
     public function init(): void
     {
+        $isAdapterInternal = $this->getOption('is_adapter_internal');
+
         $this
             ->add([
                 'name' => 'o:name',
@@ -81,6 +83,28 @@ class SearchEngineConfigureForm extends Form
                 ],
             ])
         ;
+
+        // The internal engine cannot be disabled, so its checkbox is always
+        // checked and disabled. A disabled input is not posted, so the value is
+        // forced in setData() below.
+        $indexingEnabled = [
+            'name' => 'is_indexing_enabled',
+            'type' => Element\Checkbox::class,
+            'options' => [
+                'label' => 'Indexing enabled', // @translate
+                'checked_value' => 'true',
+                'unchecked_value' => 'false',
+            ],
+            'attributes' => [
+                'id' => 'is_indexing_enabled',
+                'value' => 'true',
+            ],
+        ];
+        if ($isAdapterInternal) {
+            $indexingEnabled['attributes']['checked'] = true;
+            $indexingEnabled['attributes']['disabled'] = true;
+        }
+        $this->add($indexingEnabled);
     }
 
     /**
@@ -99,8 +123,20 @@ class SearchEngineConfigureForm extends Form
             // Value annotations are managed with resources.
             // 'value_annotations' => 'Value annotations',
             'annotations' => 'Annotations',
+            'digital_objects' => 'Digital objects',
             // Not managed for now.
             // 'site_pages' => 'Site pages',
         ];
+    }
+
+    public function setData($data)
+    {
+        // A disabled checkbox is not posted, so force the value for the
+        // internal engine, which cannot be disabled.
+        if ($this->getOption('is_adapter_internal')) {
+            $data['is_indexing_enabled'] = 'true';
+        }
+
+        return parent::setData($data);
     }
 }

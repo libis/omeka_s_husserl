@@ -28,6 +28,141 @@ class SearchResources
      * @var array
      */
     const FIELD_QUERY = [
+         // Canonical flat list of all filter type labels, untranslated.
+        'labels' => [
+            // Value.
+            // Include variants for comparison alphabetical and numerical.
+            'eq' => 'is exactly', // @translate
+            'neq' => 'is not exactly', // @translate
+            'in' => 'contains', // @translate
+            'nin' => 'does not contain', // @translate
+            'sw' => 'starts with', // @translate
+            'nsw' => 'does not start with', // @translate
+            'ew' => 'ends with', // @translate
+            'new' => 'does not end with', // @translate
+            'near' => 'is similar to', // @translate
+            'nnear' => 'is not similar to', // @translate
+            'ma' => 'matches', // @translate
+            'nma' => 'does not match', // @translate
+            'lt' => 'lower than', // @translate
+            'lte' => 'lower than or equal', // @translate
+            'gte' => 'greater than or equal', // @translate
+            'gt' => 'greater than', // @translate
+            '<' => '<',
+            '≤' => '≤',
+            '≥' => '≥',
+            '>' => '>',
+            'yreq' => 'during year', // @translate
+            'nyreq' => 'not during year', // @translate
+            'yrgte' => 'since year', // @translate
+            'yrlte' => 'until year', // @translate
+            'yrgt' => 'since year (excluded)', // @translate
+            'yrlt' => 'until year (excluded)', // @translate
+            // Resource (duplcated for translation).
+            'res' => 'is', // @translate
+            'nres' => 'is not', // @translate
+            'res' => 'is resource with ID', // @translate
+            'nres' => 'is not resource with ID', // @translate
+            'resq' => 'is resource matching query', // @translate
+            'nresq' => 'is not resource matching query', // @translate
+            // Linked resource (duplcated for translation).
+            'lex' => 'is a linked resource', // @translate
+            'nlex' => 'is not a linked resource', // @translate
+            'lres' => 'is linked with resource with ID', // @translate
+            'nlres' => 'is not linked with resource with ID', // @translate
+            'lres' => 'is linked with resource with ID (expert)', // @translate
+            'nlres' => 'is not linked with resource with ID (expert)', // @translate
+            'lkq' => 'is linked with resources matching query (expert)', // @translate
+            'nlkq' => 'is not linked with resources matching query (expert)', // @translate
+            // Count.
+            'ex' => 'has any value', // @translate
+            'nex' => 'has no values', // @translate
+            'exs' => 'has a single value', // @translate
+            'nexs' => 'does not have a single value', // @translate
+            'exm' => 'has multiple values', // @translate
+            'nexm' => 'does not have multiple values', // @translate
+            // Data type.
+            'dtp' => 'has data type', // @translate
+            'ndtp' => 'does not have data type', // @translate
+            'tp' => 'has main type', // @translate
+            'ntp' => 'does not have main type', // @translate
+            'tpl' => 'has type literal-like', // @translate
+            'ntpl' => 'does not have type literal-like', // @translate
+            'tpr' => 'has type resource-like', // @translate
+            'ntpr' => 'does not have type resource-like', // @translate
+            'tpu' => 'has type uri-like', // @translate
+            'ntpu' => 'does not have type uri-like', // @translate
+            // Curation.
+            'dup' => 'has duplicate values', // @translate
+            'ndup' => 'does not have duplicate values', // @translate
+            'dupt' => 'has duplicate values and type', // @translate
+            'ndupt' => 'does not have duplicate values and type', // @translate
+            'dupl' => 'has duplicate values and language', // @translate
+            'ndupl' => 'does not have duplicate values and language', // @translate
+            'duptl' => 'has duplicate values, type and language', // @translate
+            'nduptl' => 'does not have duplicate values, type and language', // @translate
+            'dupv' => 'has duplicate simple values', // @translate
+            'ndupv' => 'does not have duplicate simple values', // @translate
+            'dupvt' => 'has duplicate simple values and type', // @translate
+            'ndupvt' => 'does not have duplicate simple values and type', // @translate
+            'dupvl' => 'has duplicate simple values and language', // @translate
+            'ndupvl' => 'does not have duplicate simple values and language', // @translate
+            'dupvtl' => 'has duplicate simple values, type and language', // @translate
+            'ndupvtl' => 'does not have duplicate simple values, type and language', // @translate
+            'dupr' => 'has duplicate linked resources', // @translate
+            'ndupr' => 'does not have duplicate linked resources', // @translate
+            'duprt' => 'has duplicate linked resources and type', // @translate
+            'nduprt' => 'does not have duplicate linked resources and type', // @translate
+            'duprl' => 'has duplicate linked resources and language', // @translate
+            'nduprl' => 'does not have duplicate linked resources and language', // @translate
+            'duprtl' => 'has duplicate linked resources, type and language', // @translate
+            'nduprtl' => 'does not have duplicate linked resources, type and language', // @translate
+            'dupu' => 'has duplicate uris', // @translate
+            'ndupu' => 'does not have duplicate uris', // @translate
+            'duput' => 'has duplicate uris and type', // @translate
+            'nduput' => 'does not have duplicate uris and type', // @translate
+            'dupul' => 'has duplicate uris and language', // @translate
+            'ndupul' => 'does not have duplicate uris and language', // @translate
+            'duputl' => 'has duplicate uris, type and language', // @translate
+            'nduputl' => 'does not have duplicate uris, type and language', // @translate
+        ],
+        'core' => [
+            'eq',
+            'neq',
+            'in',
+            'nin',
+            'ex',
+            'nex',
+            'sw',
+            'nsw',
+            'ew',
+            'new',
+            'res',
+            'nres',
+            'dt',
+            'ndt',
+        ],
+        // Default filter types for sites (exclude curation, symbols, sub-query
+        // and expert linked resource types).
+        'default' => [
+            'eq', 'neq', 'in', 'nin',
+            'sw', 'nsw', 'ew', 'new',
+            'lt', 'lte', 'gte', 'gt',
+            'yreq', 'nyreq', 'yrgte', 'yrlte',
+            'res', 'nres',
+            'lex', 'nlex',
+            'ex', 'nex', 'exs', 'nexs', 'exm', 'nexm',
+            'dtp', 'ndtp', 'tp', 'ntp',
+        ],
+        // Group mapping for filter type labels.
+        'groups' => [
+            'Value' => ['eq', 'neq', 'in', 'nin', 'sw', 'nsw', 'ew', 'new', 'near', 'nnear', 'ma', 'nma', 'lt', 'lte', 'gte', 'gt', '<', '≤', '≥', '>', 'yreq', 'nyreq', 'yrgte', 'yrlte', 'yrgt', 'yrlt'],
+            'Resource' => ['res', 'nres', 'resq', 'nresq'],
+            'Linked resource' => ['lex', 'nlex', 'lres', 'nlres', 'lkq', 'nlkq'],
+            'Count' => ['ex', 'nex', 'exs', 'nexs', 'exm', 'nexm'],
+            'Data type' => ['dtp', 'ndtp', 'tp', 'ntp', 'tpl', 'ntpl', 'tpr', 'ntpr', 'tpu', 'ntpu'],
+            'Curation' => ['dup', 'ndup', 'dupt', 'ndupt', 'dupl', 'ndupl', 'duptl', 'nduptl', 'dupv', 'ndupv', 'dupvt', 'ndupvt', 'dupvl', 'ndupvl', 'dupvtl', 'ndupvtl', 'dupr', 'ndupr', 'duprt', 'nduprt', 'duprl', 'nduprl', 'duprtl', 'nduprtl', 'dupu', 'ndupu', 'duput', 'nduput', 'dupul', 'ndupul', 'duputl', 'nduputl'],
+        ],
         'reciprocal' => [
             // Value.
             'eq' => 'neq',
@@ -345,22 +480,6 @@ class SearchResources
             'duputl',
             'nduputl',
         ],
-        'core' => [
-            'eq',
-            'neq',
-            'in',
-            'nin',
-            'ex',
-            'nex',
-            'sw',
-            'nsw',
-            'ew',
-            'new',
-            'res',
-            'nres',
-            'dt',
-            'ndt',
-        ],
     ];
 
     /**
@@ -584,6 +703,147 @@ class SearchResources
     }
 
     /**
+     * Resolve the per-value labels mapping for a facet or a filter config,
+     * combining an optional reference to a Table (module Table) and inline
+     * "value_labels" overrides. Inline keys take precedence over the table.
+     *
+     * @param array $options Facet or filter config; may carry "value_labels"
+     *   (associative array code => label) and/or "value_labels_table" (Table
+     *   slug or id).
+     * @param \Omeka\Api\Manager|\Omeka\View\Helper\Api|null $api Either the
+     *   ApiManager service or the equivalent view helper; both expose
+     *   search($resource, $query)->getContent(). Required only when
+     *   value_labels_table is used. When null, only inline value_labels are
+     *   returned.
+     * @return array Associative map code => label. Empty if nothing defined or
+     *   the referenced table is missing.
+     */
+    public static function resolveValueLabels(array $options, $api = null): array
+    {
+        static $tableCache = [];
+
+        $inline = $options['value_labels'] ?? [];
+        if (!is_array($inline)) {
+            $inline = [];
+        }
+
+        $tableRef = trim((string) ($options['value_labels_table'] ?? ''));
+        if ($tableRef === '' || $api === null || !is_object($api) || !method_exists($api, 'search')) {
+            return $inline;
+        }
+
+        if (!array_key_exists($tableRef, $tableCache)) {
+            $tableCache[$tableRef] = [];
+            try {
+                $query = is_numeric($tableRef) ? ['id' => (int) $tableRef] : ['slug' => $tableRef];
+                $results = $api->search('tables', $query)->getContent();
+                if ($results) {
+                    /** @var \Table\Api\Representation\TableRepresentation $table */
+                    $table = reset($results);
+                    if (method_exists($table, 'codesAssociative')) {
+                        $tableCache[$tableRef] = $table->codesAssociative();
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Module Table absent or table missing: silently fall back to
+                // inline mapping.
+            }
+        }
+
+        // Inline labels override the table entries.
+        return $inline + $tableCache[$tableRef];
+    }
+
+    /**
+     * Normalize hidden query filters from the legacy Omeka URL shape to a flat
+     * shape consumable by both InternalQuerier and SolariumQuerier.
+     *
+     * Two output shapes are produced per field, both supported by both queriers:
+     * - Shape A: [<field> => [val1, val2, ...]] for simple "eq" filters with
+     *   default join, no except/lang/datatype. Consumed by
+     *   InternalQuerier::filterQueryAny() default case and by
+     *   SolariumQuerier::processFilters().
+     * - Shape B: [<field> => [{join, type, val, ...}, ...]] for any other type
+     *   or when extra options are set. Consumed by
+     *   InternalQuerier::filterQueryAny() case "!isSimpleValue" and by
+     *   SolariumQuerier::processAdvancedFilters() (via the dispatch added in
+     *   SolariumQuerier::appendHiddenFilters()).
+     *
+     * Inputs converted:
+     * - property[N][property|type|text|joiner|except|lang|datatype]
+     * - filter[N][field|type|val|join|except|lang|datatype]
+     *
+     * Other top-level keys (resource_type, direct field names, etc.) are kept
+     * as-is. Idempotent on already-normalized inputs.
+     */
+    public static function normalizeHiddenQueryFilters(array $filters): array
+    {
+        $convertRows = function (array $rows, string $fieldKey, string $valKey) use (&$filters): void {
+            foreach ($rows as $row) {
+                if (!is_array($row) || empty($row[$fieldKey]) || empty($row['type'])) {
+                    continue;
+                }
+                $type = $row['type'];
+                $join = $row['join'] ?? $row['joiner'] ?? 'and';
+                $val = $row[$valKey] ?? null;
+                $fields = is_array($row[$fieldKey]) ? $row[$fieldKey] : [$row[$fieldKey]];
+
+                $isSimple = $type === 'eq'
+                    && $join === 'and'
+                    && empty($row['except'])
+                    && empty($row['lang'])
+                    && empty($row['datatype']);
+
+                if ($isSimple) {
+                    if (is_array($val)) {
+                        $vals = array_values(array_filter(array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', $val), 'strlen'));
+                    } else {
+                        $vals = is_scalar($val) && strlen((string) $val) ? [(string) $val] : [];
+                    }
+                    if (!$vals) {
+                        continue;
+                    }
+                    foreach ($fields as $field) {
+                        if (!is_string($field) || $field === '') {
+                            continue;
+                        }
+                        $existing = isset($filters[$field]) && is_array($filters[$field]) ? $filters[$field] : [];
+                        $filters[$field] = array_values(array_unique(array_merge($existing, $vals)));
+                    }
+                } else {
+                    $entry = ['join' => $join, 'type' => $type, 'val' => $val];
+                    if (!empty($row['except'])) {
+                        $entry['except'] = $row['except'];
+                    }
+                    if (!empty($row['lang'])) {
+                        $entry['lang'] = $row['lang'];
+                    }
+                    if (!empty($row['datatype'])) {
+                        $entry['datatype'] = $row['datatype'];
+                    }
+                    foreach ($fields as $field) {
+                        if (!is_string($field) || $field === '') {
+                            continue;
+                        }
+                        $filters[$field][] = $entry;
+                    }
+                }
+            }
+        };
+
+        if (!empty($filters['property']) && is_array($filters['property'])) {
+            $convertRows($filters['property'], 'property', 'text');
+            unset($filters['property']);
+        }
+        if (!empty($filters['filter']) && is_array($filters['filter'])) {
+            $convertRows($filters['filter'], 'field', 'val');
+            unset($filters['filter']);
+        }
+
+        return $filters;
+    }
+
+    /**
      * Clear useless keys of a query.
      *
      * The advanced search form returns all keys, so clear useless ones and
@@ -631,68 +891,6 @@ class SearchResources
             return $array;
         };
         $arrayFilterRecursiveEmpty($query);
-
-        // Add warning before cleaning. The right queries are still processed.
-        // There is no uri in a background job.
-        $uri = $_SERVER['REQUEST_URI'] ?? null;
-        $queryString = urldecode(http_build_query($query, '', '&', PHP_QUERY_RFC3986));
-        if ($uri) {
-            $break = false;
-            foreach ($query['property'] ?? [] as $queryRow) {
-                if (isset($queryRow['property']) && is_array($queryRow['property'])) {
-                    $break = true;
-                    $this->logger->warn(
-                        'The query arg "property" won’t support multiple properties in a future version, because it’s overriding the default behavior. Use arg "filter" instead. Check your queries: {url}: {query}', // @translate
-                        ['url' => $uri, 'query' => $queryString]
-                    );
-                }
-                if (isset($queryRow['type']) && !in_array($queryRow['type'], self::FIELD_QUERY['core'])) {
-                    $break = true;
-                    $this->logger->warn(
-                        'The query arg "property" won’t support type {type} in a future version, because it’s overriding the default behavior. Use arg "filter" instead. Check your queries: {url}: {query}', // @translate
-                        ['type' => $queryRow['type'], 'url' => $uri, 'query' => $queryString]
-                    );
-                }
-                if (isset($queryRow['text']) && is_array($queryRow['text'])) {
-                    $break = true;
-                    $this->logger->warn(
-                        'The query arg "property" won’t support multiple values in a future version, because it’s overriding the default behavior. Use arg "filter" instead. Check your queries: {url}: {query}', // @translate
-                        ['url' => $uri, 'query' => $queryString]
-                    );
-                }
-                if ($break) {
-                    break;
-                }
-            }
-        } else {
-            $break = false;
-            foreach ($query['property'] ?? [] as $queryRow) {
-                if (isset($queryRow['property']) && is_array($queryRow['property'])) {
-                    $break = true;
-                    $this->logger->warn(
-                        'The query arg "property" won’t support multiple properties in a future version, because it’s overriding the default behavior. Use arg "filter" instead. Check your queries: {query}', // @translate
-                        ['query' => $queryString]
-                    );
-                }
-                if (isset($queryRow['type']) && !in_array($queryRow['type'], self::FIELD_QUERY['core'])) {
-                    $break = true;
-                    $this->logger->warn(
-                        'The query arg "property" won’t support type {type} in a future version, because it’s overriding the default behavior. Use arg "filter" instead. Check your queries: {query}', // @translate
-                        ['type' => $queryRow['type'], 'query' => $queryString]
-                    );
-                }
-                if (isset($queryRow['text']) && is_array($queryRow['text'])) {
-                    $break = true;
-                    $this->logger->warn(
-                        'The query arg "property" won’t support multiple values in a future version, because it’s overriding the default behavior. Use arg "filter" instead. Check your queries: {query}', // @translate
-                        ['query' => $queryString]
-                    );
-                }
-                if ($break) {
-                    break;
-                }
-            }
-        }
 
         foreach ($query as $key => $value) {
             if ($key === 'sort_by_default' || $key === 'sort_order_default') {
@@ -1079,10 +1277,15 @@ class SearchResources
         $shortFilters = [];
 
         foreach ($query['filter'] as $k => $queryRow) {
-            if (!is_array($queryRow)
-                || empty($queryRow['type'])
-                || !isset(self::FIELD_QUERY['reciprocal'][$queryRow['type']])
-            ) {
+            if (!is_array($queryRow)) {
+                unset($query['filter'][$k]);
+                continue;
+            }
+            if (empty($queryRow['type'])) {
+                $queryRow['type'] = 'in';
+                $query['filter'][$k]['type'] = 'in';
+            }
+            if (!isset(self::FIELD_QUERY['reciprocal'][$queryRow['type']])) {
                 unset($query['filter'][$k]);
                 continue;
             }
@@ -1858,6 +2061,11 @@ class SearchResources
 
             $joiner = $queryRow['join'] ?? '';
             $propertyIds = $queryRow['field'] ?? null;
+            // Field may be an array from a multi-select form.
+            if (is_array($propertyIds)) {
+                $propertyIds = array_filter($propertyIds, 'strlen');
+                $propertyIds = $propertyIds ?: null;
+            }
             $except = $queryRow['except'] ?? null;
             $queryType = $queryRow['type'];
             $value = $queryRow['val'] ?? '';
@@ -2190,51 +2398,82 @@ class SearchResources
 
         $incorrectValue = false;
 
+        // Pre-fetch linked resource ids via dbal to avoid doctrine class
+        // discriminator left joins (value_annotation, item_set, item, media)
+        // in the dql subquery.
+        $conn = $this->adapter->getEntityManager()->getConnection();
+        $fetchLinkedIds = function (string $sqlOp, $sqlValues) use ($conn): array {
+            if (is_array($sqlValues)) {
+                return $conn->fetchFirstColumn(
+                    'SELECT id FROM resource WHERE title IN (?)',
+                    [$sqlValues],
+                    [Connection::PARAM_STR_ARRAY]
+                );
+            }
+            return $conn->fetchFirstColumn(
+                "SELECT id FROM resource WHERE title $sqlOp ?",
+                [$sqlValues]
+            );
+        };
+        $linkedExpr = function (array $ids) use ($qb, $expr, $valuesAlias) {
+            if (!$ids) {
+                return null;
+            }
+            $param = $this->adapter->createAlias();
+            $qb->setParameter(
+                $param,
+                array_map('intval', $ids),
+                Connection::PARAM_INT_ARRAY
+            );
+            return $expr->in(
+                "$valuesAlias.valueResource", ":$param"
+            );
+        };
+
         switch ($queryType) {
             case 'eq':
             case 'list':
-                $subqueryAlias = $this->adapter->createAlias();
-                $subquery = $this->createSubQueryBuilder()
-                    ->select("$subqueryAlias.id")
-                    ->from('Omeka\Entity\Resource', $subqueryAlias);
                 if (count($value) <= 1) {
                     $value = reset($value);
                     $param = $this->adapter->createNamedParameter($qb, $value);
-                    $subquery
-                        ->where($expr->eq("$subqueryAlias.title", $param));
-                    $predicateExpr = $expr->orX(
-                        $expr->in("$valuesAlias.valueResource", $subquery->getDQL()),
+                    $linked = $linkedExpr($fetchLinkedIds('=', $value));
+                    $parts = [
                         $expr->eq("$valuesAlias.value", $param),
-                        $expr->eq("$valuesAlias.uri", $param)
-                    );
+                        $expr->eq("$valuesAlias.uri", $param),
+                    ];
+                    if ($linked) {
+                        array_unshift($parts, $linked);
+                    }
+                    $predicateExpr = $expr->orX(...$parts);
                 } else {
                     $param = $this->adapter->createNamedParameter($qb, $value);
                     $qb->setParameter(substr($param, 1), $value, Connection::PARAM_STR_ARRAY);
-                    $subquery
-                        ->where($expr->in("$subqueryAlias.title", $param));
-                    $predicateExpr = $expr->orX(
-                        $expr->in("$valuesAlias.valueResource", $subquery->getDQL()),
+                    $linked = $linkedExpr($fetchLinkedIds('IN', $value));
+                    $parts = [
                         $expr->in("$valuesAlias.value", $param),
-                        $expr->in("$valuesAlias.uri", $param)
-                    );
+                        $expr->in("$valuesAlias.uri", $param),
+                    ];
+                    if ($linked) {
+                        array_unshift($parts, $linked);
+                    }
+                    $predicateExpr = $expr->orX(...$parts);
                 }
                 break;
 
             case 'in':
-                $subqueryAlias = $this->adapter->createAlias();
-                $subquery = $this->createSubQueryBuilder()
-                    ->select("$subqueryAlias.id")
-                    ->from('Omeka\Entity\Resource', $subqueryAlias);
                 $sub = [];
                 foreach ($value as $val) {
-                    $param = $this->adapter->createNamedParameter($qb, '%' . $escapeSqlLike($val) . '%');
-                    $subquery
-                        ->where($expr->like("$subqueryAlias.title", $param));
-                    $sub[] = $expr->orX(
-                        $expr->in("$valuesAlias.valueResource", $subquery->getDQL()),
+                    $likeVal = '%' . $escapeSqlLike($val) . '%';
+                    $param = $this->adapter->createNamedParameter($qb, $likeVal);
+                    $linked = $linkedExpr($fetchLinkedIds('LIKE', $likeVal));
+                    $parts = [
                         $expr->like("$valuesAlias.value", $param),
-                        $expr->like("$valuesAlias.uri", $param)
-                    );
+                        $expr->like("$valuesAlias.uri", $param),
+                    ];
+                    if ($linked) {
+                        array_unshift($parts, $linked);
+                    }
+                    $sub[] = $expr->orX(...$parts);
                 }
                 $predicateExpr = count($value) <= 1
                     ? reset($sub)
@@ -2242,20 +2481,19 @@ class SearchResources
                 break;
 
             case 'sw':
-                $subqueryAlias = $this->adapter->createAlias();
-                $subquery = $this->createSubQueryBuilder()
-                    ->select("$subqueryAlias.id")
-                    ->from('Omeka\Entity\Resource', $subqueryAlias);
                 $sub = [];
                 foreach ($value as $val) {
-                    $param = $this->adapter->createNamedParameter($qb, $escapeSqlLike($val) . '%');
-                    $subquery
-                        ->where($expr->like("$subqueryAlias.title", $param));
-                    $sub[] = $expr->orX(
-                        $expr->in("$valuesAlias.valueResource", $subquery->getDQL()),
+                    $likeVal = $escapeSqlLike($val) . '%';
+                    $param = $this->adapter->createNamedParameter($qb, $likeVal);
+                    $linked = $linkedExpr($fetchLinkedIds('LIKE', $likeVal));
+                    $parts = [
                         $expr->like("$valuesAlias.value", $param),
-                        $expr->like("$valuesAlias.uri", $param)
-                    );
+                        $expr->like("$valuesAlias.uri", $param),
+                    ];
+                    if ($linked) {
+                        array_unshift($parts, $linked);
+                    }
+                    $sub[] = $expr->orX(...$parts);
                 }
                 $predicateExpr = count($value) <= 1
                     ? reset($sub)
@@ -2263,20 +2501,19 @@ class SearchResources
                 break;
 
             case 'ew':
-                $subqueryAlias = $this->adapter->createAlias();
-                $subquery = $this->createSubQueryBuilder()
-                    ->select("$subqueryAlias.id")
-                    ->from('Omeka\Entity\Resource', $subqueryAlias);
                 $sub = [];
                 foreach ($value as $val) {
-                    $param = $this->adapter->createNamedParameter($qb, '%' . $escapeSqlLike($val));
-                    $subquery
-                        ->where($expr->like("$subqueryAlias.title", $param));
-                    $sub[] = $expr->orX(
-                        $expr->in("$valuesAlias.valueResource", $subquery->getDQL()),
+                    $likeVal = '%' . $escapeSqlLike($val);
+                    $param = $this->adapter->createNamedParameter($qb, $likeVal);
+                    $linked = $linkedExpr($fetchLinkedIds('LIKE', $likeVal));
+                    $parts = [
                         $expr->like("$valuesAlias.value", $param),
-                        $expr->like("$valuesAlias.uri", $param)
-                    );
+                        $expr->like("$valuesAlias.uri", $param),
+                    ];
+                    if ($linked) {
+                        array_unshift($parts, $linked);
+                    }
+                    $sub[] = $expr->orX(...$parts);
                 }
                 $predicateExpr = count($value) <= 1
                     ? reset($sub)
@@ -2683,6 +2920,10 @@ class SearchResources
                 $subquery = $this->createSubQueryBuilder()
                     ->select("IDENTITY($subqueryAlias.resource)")
                     ->from(\Omeka\Entity\Value::class, $subqueryAlias)
+                    // Exclude values with annotations: not true duplicates.
+                    ->andWhere($expr->isNull(
+                        "$subqueryAlias.valueAnnotation"
+                    ))
                     ->groupBy(...$groupBy)
                     ->having($expr->gt("COUNT($subqueryAlias.resource)", 1));
                 if ($propertyIds) {
@@ -3016,6 +3257,16 @@ class SearchResources
 
     protected function sortQuery(QueryBuilder $qb, array $query): self
     {
+        // Add explicit doctrine class discriminator filter so the optimizer can
+        // use composite indexes (resource_type, created/modified) instead of a
+        // full table filesort.
+        $entityClass = $this->adapter->getEntityClass();
+        if ($entityClass !== \Omeka\Entity\Resource::class) {
+            $qb->andWhere(
+                'omeka_root INSTANCE OF ' . $entityClass
+            );
+        }
+
         // Order by is the last part or a sql query.
         // Sort by listed id.
         // The list is the one set in key "sort_ids" or in main query key "id".
@@ -3525,7 +3776,7 @@ class SearchResources
         // zone than the method getDateTimeFromValue().
         try {
             return (new DateTime((string) $value))->format('Y-m-d H:i:s');
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return null;
         }
     }

@@ -207,6 +207,14 @@ trait TraitFormAdapterClassic
 
                     // Specific fields.
 
+                case 'has_media':
+                case 'has_original':
+                case 'has_thumbnails':
+                    if (is_string($value) && strlen($value)) {
+                        $query->setApiArg($name, (bool) $value);
+                    }
+                    continue 2;
+
                 case 'is_public':
                 case 'is_open':
                     if (is_string($value)
@@ -261,13 +269,20 @@ trait TraitFormAdapterClassic
 
                     // TODO The filter field can be multiple (as array).
 
+                    // Helper to check if a filter value is non-empty (supports arrays).
+                    $hasValue = function ($val): bool {
+                        if (is_array($val)) {
+                            return (bool) array_filter($val, fn ($v) => is_string($v) && trim($v) !== '');
+                        }
+                        return is_string($val) && trim($val) !== '';
+                    };
+
                     if (empty($joiner)) {
                         if (empty($operator)) {
                             foreach ($value as $filter) {
                                 if (isset($filter['field'])
                                     && isset($filter['val'])
-                                    && !is_array($filter['val'])
-                                    && trim($filter['val']) !== ''
+                                    && $hasValue($filter['val'])
                                 ) {
                                     $query->addFilterQuery($filter['field'], $filter['val'], $filter['type'] ?? $typeDefault, $filter['join'] ?? null);
                                 }
@@ -278,7 +293,7 @@ trait TraitFormAdapterClassic
                                     $type = empty($filter['type']) ? $typeDefault : $filter['type'];
                                     if (in_array($type, SearchResources::FIELD_QUERY['value_none'])) {
                                         $query->addFilterQuery($filter['field'], null, $type);
-                                    } elseif (isset($filter['val']) && trim($filter['val']) !== '') {
+                                    } elseif (isset($filter['val']) && $hasValue($filter['val'])) {
                                         $query->addFilterQuery($filter['field'], $filter['val'], $type);
                                     }
                                 }
@@ -287,7 +302,7 @@ trait TraitFormAdapterClassic
                     } else {
                         if (empty($operator)) {
                             foreach ($value as $filter) {
-                                if (isset($filter['field']) && isset($filter['val']) && trim($filter['val']) !== '') {
+                                if (isset($filter['field']) && isset($filter['val']) && $hasValue($filter['val'])) {
                                     $type = empty($filter['type']) ? $typeDefault : $filter['type'];
                                     $join = isset($filter['join']) && in_array($filter['join'], ['or', 'not']) ? $filter['join'] : 'and';
                                     $query->addFilterQuery($filter['field'], $filter['val'], $type, $join);
@@ -300,7 +315,7 @@ trait TraitFormAdapterClassic
                                     if (in_array($type, SearchResources::FIELD_QUERY['value_none'])) {
                                         $join = isset($filter['join']) && in_array($filter['join'], ['or', 'not']) ? $filter['join'] : 'and';
                                         $query->addFilterQuery($filter['field'], null, $type, $join);
-                                    } elseif (isset($filter['val']) && trim($filter['val']) !== '') {
+                                    } elseif (isset($filter['val']) && $hasValue($filter['val'])) {
                                         $join = isset($filter['join']) && in_array($filter['join'], ['or', 'not']) ? $filter['join'] : 'and';
                                         $query->addFilterQuery($filter['field'], $filter['val'], $type, $join);
                                     }
@@ -610,6 +625,28 @@ trait TraitFormAdapterClassic
 
         // Append hidden query if any (filter, date range filter, filter query).
         $hiddenFilters = $searchConfigSettings['request']['hidden_query_filters'] ?? [];
+
+        // Merge site-level hidden filters keyed by search config slug. This
+        // lets a site override or add filters to a search config shared with
+        // other sites without impacting them.
+        if ($site && $siteSettings) {
+            $perConfig = $siteSettings->get('advancedsearch_hidden_query_filters_per_config', [], $site->id());
+            $configSlug = $this->searchConfig->slug();
+            if (is_array($perConfig) && !empty($perConfig[$configSlug])) {
+                $extraFilters = $perConfig[$configSlug];
+                if (is_string($extraFilters)) {
+                    $parsed = [];
+                    parse_str(ltrim($extraFilters, "? \t\n\r\0\x0B"), $parsed);
+                    $extraFilters = $parsed;
+                }
+                if (is_array($extraFilters) && $extraFilters) {
+                    $hiddenFilters = $hiddenFilters
+                        ? array_merge_recursive($hiddenFilters, $extraFilters)
+                        : $extraFilters;
+                }
+            }
+        }
+
         if ($hiddenFilters) {
             // TODO Convert a generic hidden query filters into a specific one?
             // $hiddenFilters = $formAdapter->toQuery($hiddenFilters, $searchFormSettings);
@@ -716,6 +753,11 @@ trait TraitFormAdapterClassic
             }
             unset($facetConfig);
             $query->setFacets($searchConfigSettings['facet']['facets']);
+        }
+
+        // Set form filters configuration for access in the querier.
+        if (!empty($searchConfigSettings['form']['filters'])) {
+            $query->setFormFilters($searchConfigSettings['form']['filters']);
         }
 
         $query->setOption('facet_list', $searchConfigSettings['facet']['list'] ?? 'available');

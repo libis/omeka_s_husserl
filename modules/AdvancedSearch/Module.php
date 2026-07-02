@@ -35,7 +35,9 @@
 namespace AdvancedSearch;
 
 if (!class_exists('Common\TraitModule', false)) {
-    require_once dirname(__DIR__) . '/Common/TraitModule.php';
+    require_once file_exists(dirname(__DIR__) . '/Common/src/TraitModule.php')
+        ? dirname(__DIR__) . '/Common/src/TraitModule.php'
+        : dirname(__DIR__) . '/Common/TraitModule.php';
 }
 
 use AdvancedSearch\Api\Representation\SearchEngineRepresentation;
@@ -44,7 +46,6 @@ use Common\TraitModule;
 use Laminas\EventManager\Event;
 use Laminas\EventManager\SharedEventManagerInterface;
 use Laminas\Mvc\MvcEvent;
-use Omeka\Api\Representation\AbstractResourceRepresentation;
 use Omeka\Module\AbstractModule;
 
 class Module extends AbstractModule
@@ -53,14 +54,17 @@ class Module extends AbstractModule
 
     const NAMESPACE = __NAMESPACE__;
 
-    protected $dependencies = [
-        'Common',
-    ];
-
     /**
      * @var bool
      */
     protected $isBatchUpdate;
+
+    /**
+     * Cache of indexable search engine ids by resource type for the request.
+     *
+     * @var array<string, int[]>
+     */
+    protected $indexableSearchEngineIds = [];
 
     public function getServiceConfig(): array
     {
@@ -92,14 +96,26 @@ class Module extends AbstractModule
     protected function preInstall(): void
     {
         $services = $this->getServiceLocator();
-        $translate = $services->get('ControllerPluginManager')->get('translate');
+        $translator = $services->get('MvcTranslator');
 
-        if (!method_exists($this, 'checkModuleActiveVersion') || !$this->checkModuleActiveVersion('Common', '3.4.76')) {
-            $message = new \Omeka\Stdlib\Message(
-                $translate('The module %1$s should be upgraded to version %2$s or later.'), // @translate
-                'Common', '3.4.76'
+        $errors = [];
+
+        if (PHP_VERSION_ID < 80100) {
+            $errors[] = (string) new \Omeka\Stdlib\Message(
+                $translator->translate('The module %1$s requires PHP %2$s or later.'), // @translate
+                'AdvancedSearch', '8.1'
             );
-            throw new \Omeka\Module\Exception\ModuleCannotInstallException((string) $message);
+        }
+
+        if (!method_exists($this, 'checkModuleActiveVersion') || !$this->checkModuleActiveVersion('Common', '3.4.86')) {
+            $errors[] = (string) new \Omeka\Stdlib\Message(
+                $translator->translate('The module %1$s should be upgraded to version %2$s or later.'), // @translate
+                'Common', '3.4.86'
+            );
+        }
+
+        if ($errors) {
+            throw new \Omeka\Module\Exception\ModuleCannotInstallException(implode("\n", $errors));
         }
     }
 
@@ -112,10 +128,10 @@ class Module extends AbstractModule
 
         if (!$this->isModuleActive('Reference')) {
             $messenger->addWarning('The module Reference is required to use the facets with the default internal adapter, but not for the Solr adapter.'); // @translate
-        } elseif (!$this->isModuleVersionAtLeast('Reference', '3.4.52')) {
+        } elseif (!$this->isModuleVersionAtLeast('Reference', '3.4.58')) {
             $messenger->addWarning(new PsrMessage(
                 'The module {module} should be upgraded to version {version} or later.', // @translate
-                ['module' => 'Reference', 'version' => '3.4.52']
+                ['module' => 'Reference', 'version' => '3.4.58']
             ));
         }
 
@@ -127,10 +143,10 @@ class Module extends AbstractModule
             \Omeka\Module\Manager::STATE_NEEDS_UPGRADE,
         ])) {
             $version = $module->getIni('version');
-            if (version_compare($version, '3.5.57', '<')) {
+            if (version_compare($version, '3.5.62', '<')) {
                 $messenger->addWarning(new PsrMessage(
                     'The module {module} should be upgraded to version {version} or later.', // @translate
-                    ['module' => 'SearchSolr', 'version' => '3.5.57']
+                    ['module' => 'SearchSolr', 'version' => '3.5.62']
                 ));
             } elseif ($module->getState() !== \Omeka\Module\Manager::STATE_ACTIVE) {
                 $messenger->addNotice(new PsrMessage(
@@ -143,81 +159,28 @@ class Module extends AbstractModule
         $this->installResources();
     }
 
-    protected function postUpgrade(?string $oldVersion, ?string $newVersion): void
-    {
-        $this->warnOverriddenSearch();
-        $this->postUpgradeAuto($oldVersion, $newVersion);
-    }
-
-    /**
-     * Adapted:
-     * @see \AdvancedSearch\Module::warnOverriddenSearch()
-     * @see \AdvancedSearch\Controller\Admin\IndexController::warnOverriddenSearch()
-     *
-     * @todo Identify modules, blocks and queries that use old features.
-     */
-    protected function warnOverriddenSearch(): bool
-    {
-        $services = $this->getServiceLocator();
-        $api = $services->get('Omeka\ApiManager');
-        $settings = $services->get('Omeka\Settings');
-        $siteSettings = $services->get('Omeka\Settings\Site');
-        $messenger = $services->get('ControllerPluginManager')->get('messenger');
-
-        /*
-        $improvedTemplates = [
-            'common/advanced-search/properties-improved'
-            'common/advanced-search/resource-class-improved',
-            'common/advanced-search/resource-template-improved',
-            'common/advanced-search/item-sets-improved',
-            'common/advanced-search/site-improved',
-            'common/advanced-search/media-type-improved',
-            'common/advanced-search/owner-improved',
-        ];
-        */
-
-        $results = [];
-        $searchFields = $settings->get('advancedsearch_search_fields') ?: [];
-        // foreach ($searchFields as $searchField) {
-        //     if (substr($searchField, -9) === '-improved') {
-        //         $results[0] = 'admin';
-        //         break;
-        //     }
-        // }
-        if (in_array('common/advanced-search/properties-improved', $searchFields)) {
-            $results[0] = 'admin';
-        }
-
-        $siteSlugs = $api->search('sites', [], ['returnScalar' => 'slug'])->getContent();
-        foreach ($siteSlugs as $siteId => $siteSlug) {
-            $searchFields = $siteSettings->get('advancedsearch_search_fields', null, $siteId) ?: [];
-            // foreach ($searchFields as $searchField) {
-            //     if (substr($searchField, -9) === '-improved') {
-            //         $results[$siteId] = $siteSlug;
-            //         break;
-            //     }
-            // }
-            if (in_array('common/advanced-search/properties-improved', $searchFields)) {
-                $results[$siteId] = $siteSlug;
-            }
-        }
-
-        if (!count($results)) {
-            return false;
-        }
-
-        $message = new PsrMessage(
-            'The setting to override search element "property" is enabled. This feature will be removed in a future version and should be {link}replaced by the search element "filter"{link_end}. Check your pages and settings. Matching sites: {json}', // @translate
-            ['link' => '<a href="https://gitlab.com/Daniel-KM/Omeka-S-module-AdvancedSearch#deprecated-improvements-of-the-advanced-search-elements" target="_blank" rel="noopener">', 'link_end' => '</a>', 'json' => json_encode($results, 448)]
-        );
-        $message->setEscapeHtml(false);
-        $messenger->addWarning($message);
-
-        return true;
-    }
-
     public function attachListeners(SharedEventManagerInterface $sharedEventManager): void
     {
+        // Handle cron reindexation: use EasyAdmin/Cron module if available,
+        // otherwise run independently via view.layout trigger.
+        if (class_exists('EasyAdmin\Job\CronTasks', false)
+            || class_exists('Cron\Job\CronTasks', false)
+        ) {
+            $sharedEventManager->attach(
+                \EasyAdmin\Job\CronTasks::class,
+                'easyadmin.cron.execute',
+                [$this, 'handleCronExecute']
+            );
+        } else {
+            // Handle cron reindexation independently when EasyAdmin/Cron
+            // module is not installed. Triggered on admin page load.
+            $sharedEventManager->attach(
+                '*',
+                'view.layout',
+                [$this, 'handleCron']
+            );
+        }
+
         $sharedEventManager->attach(
             '*',
             'view.layout',
@@ -317,6 +280,27 @@ class Module extends AbstractModule
             [$this, 'appendBrowseAfter']
         );
 
+        // Store the last browse context in session for prev/next navigation
+        // on the item page via the resource page block "resourceNav".
+        $sharedEventManager->attach(
+            \AdvancedSearch\Controller\SearchController::class,
+            'view.browse.after',
+            [$this, 'storeResourceNavFromSearch']
+        );
+        $sharedEventManager->attach(
+            \Omeka\Controller\Site\Item::class,
+            'view.browse.after',
+            [$this, 'storeResourceNavFromBrowse']
+        );
+        if (class_exists(\Selection\Controller\Site\SelectionController::class, false)) {
+            // Require selection show template to trigger view.browse.after.
+            $sharedEventManager->attach(
+                \Selection\Controller\Site\SelectionController::class,
+                'view.browse.after',
+                [$this, 'storeResourceNavFromSelection']
+            );
+        }
+
         // Listeners for the indexing of items, item sets and media.
         // Let other modules to update data before indexing.
 
@@ -354,6 +338,12 @@ class Module extends AbstractModule
             [$this, 'postBatchUpdateSearchEngine'],
             -100
         );
+        $sharedEventManager->attach(
+            \Omeka\Api\Adapter\ItemAdapter::class,
+            'api.batch_create.post',
+            [$this, 'postBatchCreateSearchEngine'],
+            -100
+        );
 
         // Item sets.
         $sharedEventManager->attach(
@@ -386,9 +376,14 @@ class Module extends AbstractModule
             [$this, 'postBatchUpdateSearchEngine'],
             -100
         );
+        $sharedEventManager->attach(
+            \Omeka\Api\Adapter\ItemSetAdapter::class,
+            'api.batch_create.post',
+            [$this, 'postBatchCreateSearchEngine'],
+            -100
+        );
 
-        // Medias.
-        // There is no api.create.post for medias.
+        // Medias. There is no api.create.post for medias.
         $sharedEventManager->attach(
             \Omeka\Api\Adapter\MediaAdapter::class,
             'api.update.post',
@@ -451,6 +446,12 @@ class Module extends AbstractModule
             [$this, 'postBatchUpdateSearchEngine'],
             -100
         );
+        $sharedEventManager->attach(
+            \Annotate\Api\Adapter\AnnotationAdapter::class,
+            'api.batch_create.post',
+            [$this, 'postBatchCreateSearchEngine'],
+            -100
+        );
 
         // Listeners for sites.
 
@@ -458,6 +459,24 @@ class Module extends AbstractModule
             \Omeka\Api\Adapter\SiteAdapter::class,
             'api.create.post',
             [$this, 'addSearchConfigToSite']
+        );
+
+        // Keep main setting "advancedsearch_all_configs" in sync with the
+        // search_config table without requiring a visit to the search manager.
+        $sharedEventManager->attach(
+            \AdvancedSearch\Api\Adapter\SearchConfigAdapter::class,
+            'api.create.post',
+            [$this, 'refreshSearchConfigsList']
+        );
+        $sharedEventManager->attach(
+            \AdvancedSearch\Api\Adapter\SearchConfigAdapter::class,
+            'api.update.post',
+            [$this, 'refreshSearchConfigsList']
+        );
+        $sharedEventManager->attach(
+            \AdvancedSearch\Api\Adapter\SearchConfigAdapter::class,
+            'api.delete.post',
+            [$this, 'refreshSearchConfigsList']
         );
 
         // Listeners for configs.
@@ -471,6 +490,11 @@ class Module extends AbstractModule
             \Omeka\Form\SiteSettingsForm::class,
             'form.add_elements',
             [$this, 'handleSiteSettings']
+        );
+        $sharedEventManager->attach(
+            \Omeka\Form\SiteSettingsForm::class,
+            'form.add_input_filters',
+            [$this, 'handleSiteSettingsInputFilter']
         );
     }
 
@@ -639,7 +663,62 @@ class Module extends AbstractModule
         $siteSettings->setTargetId($site->getId());
         $siteSearchConfigs = $siteSettings->get('advancedsearch_configs', []);
         $siteSearchConfigs = array_intersect_key($searchConfigs, array_flip($siteSearchConfigs));
+
+        $feedModule = $services->get('Omeka\ModuleManager')
+            ->getModule('Feed');
+        $hasFeed = $feedModule
+            && $feedModule->getState() === \Omeka\Module\Manager::STATE_ACTIVE;
+
         foreach ($siteSearchConfigs as $searchConfigId => $searchConfigSlug) {
+            $childRoutes = [
+                'suggest' => [
+                    'type' => \Laminas\Router\Http\Literal::class,
+                    'options' => [
+                        'route' => '/suggest',
+                        'defaults' => [
+                            '__NAMESPACE__' => 'AdvancedSearch\Controller',
+                            '__SITE__' => true,
+                            'controller' => \AdvancedSearch\Controller\SearchController::class,
+                            'action' => 'suggest',
+                            'id' => $searchConfigId,
+                            'page-slug' => $searchConfigSlug,
+                            'search-slug' => $searchConfigSlug,
+                        ],
+                    ],
+                ],
+            ];
+
+            if ($hasFeed) {
+                $childRoutes['atom'] = [
+                    'type' => \Laminas\Router\Http\Literal::class,
+                    'options' => [
+                        'route' => '/atom',
+                        'defaults' => [
+                            '__NAMESPACE__' => 'Feed\Controller',
+                            '__SITE__' => true,
+                            'controller' => 'Feed\Controller\Feed',
+                            'action' => 'rss',
+                            'feed' => 'atom',
+                            'search_config_id' => $searchConfigId,
+                        ],
+                    ],
+                ];
+                $childRoutes['rss'] = [
+                    'type' => \Laminas\Router\Http\Literal::class,
+                    'options' => [
+                        'route' => '/rss',
+                        'defaults' => [
+                            '__NAMESPACE__' => 'Feed\Controller',
+                            '__SITE__' => true,
+                            'controller' => 'Feed\Controller\Feed',
+                            'action' => 'rss',
+                            'feed' => 'rss',
+                            'search_config_id' => $searchConfigId,
+                        ],
+                    ],
+                ];
+            }
+
             $router->addRoute(
                 'search-page-' . $searchConfigSlug,
                 [
@@ -657,55 +736,7 @@ class Module extends AbstractModule
                         ],
                     ],
                     'may_terminate' => true,
-                    'child_routes' => [
-                        'suggest' => [
-                            'type' => \Laminas\Router\Http\Literal::class,
-                            'options' => [
-                                'route' => '/suggest',
-                                'defaults' => [
-                                    '__NAMESPACE__' => 'AdvancedSearch\Controller',
-                                    '__SITE__' => true,
-                                    'controller' => \AdvancedSearch\Controller\SearchController::class,
-                                    'action' => 'suggest',
-                                    'id' => $searchConfigId,
-                                    'page-slug' => $searchConfigSlug,
-                                    'search-slug' => $searchConfigSlug,
-                                ],
-                            ],
-                        ],
-                        'atom' => [
-                            'type' => \Laminas\Router\Http\Literal::class,
-                            'options' => [
-                                'route' => '/atom',
-                                'defaults' => [
-                                    '__NAMESPACE__' => 'AdvancedSearch\Controller',
-                                    '__SITE__' => true,
-                                    'controller' => \AdvancedSearch\Controller\SearchController::class,
-                                    'action' => 'rss',
-                                    'feed' => 'atom',
-                                    'id' => $searchConfigId,
-                                    'page-slug' => $searchConfigSlug,
-                                    'search-slug' => $searchConfigSlug,
-                                ],
-                            ],
-                        ],
-                        'rss' => [
-                            'type' => \Laminas\Router\Http\Literal::class,
-                            'options' => [
-                                'route' => '/rss',
-                                'defaults' => [
-                                    '__NAMESPACE__' => 'AdvancedSearch\Controller',
-                                    '__SITE__' => true,
-                                    'controller' => \AdvancedSearch\Controller\SearchController::class,
-                                    'action' => 'rss',
-                                    'feed' => 'rss',
-                                    'id' => $searchConfigId,
-                                    'page-slug' => $searchConfigSlug,
-                                    'search-slug' => $searchConfigSlug,
-                                ],
-                            ],
-                        ],
-                    ],
+                    'child_routes' => $childRoutes,
                 ]
             );
         }
@@ -715,6 +746,41 @@ class Module extends AbstractModule
     {
         $this->handleAnySettings($event, 'site_settings');
         $this->finalizeSiteSettings();
+    }
+
+    /**
+     * Normalize the per-site hidden query filters when the site settings form
+     * is submitted, so the stored value is already in the flat shape consumed
+     * by both InternalQuerier and SolariumQuerier. The textarea element parses
+     * each "slug = url-query" line into an array, which may still contain the
+     * legacy "property[N][property|type|text]" / "filter[N][field|type|val]"
+     * keys; convert them once at save-time instead of at every request.
+     */
+    public function handleSiteSettingsInputFilter(Event $event): void
+    {
+        $inputFilter = $event->getParam('inputFilter');
+        if (!$inputFilter) {
+            return;
+        }
+        $name = 'advancedsearch_hidden_query_filters_per_config';
+        if (!$inputFilter->has($name)) {
+            return;
+        }
+        $inputFilter->get($name)->getFilterChain()->attach(
+            new \Laminas\Filter\Callback([
+                'callback' => function ($value) {
+                    if (!is_array($value) || !$value) {
+                        return $value;
+                    }
+                    foreach ($value as $slug => $filters) {
+                        if (is_array($filters) && $filters) {
+                            $value[$slug] = \AdvancedSearch\Stdlib\SearchResources::normalizeHiddenQueryFilters($filters);
+                        }
+                    }
+                    return $value;
+                },
+            ])
+        );
     }
 
     protected function finalizeSiteSettings(): void
@@ -786,7 +852,10 @@ class Module extends AbstractModule
     /**
      * Reset original fields and process search after core.
      *
-     * @see \AdvancedSearch\Api\ManagerDelegator::search()
+     * This method also handles the case when `initialize=false` is passed,
+     * which skips the `api.search.pre` event where `startOverrideQuery` runs.
+     * In that case, we apply the override here before processing.
+     *
      * @see \AdvancedSearch\Stdlib\SearchResources::endOverrideQuery()
      */
     public function endOverrideQuery(Event $event): void
@@ -802,9 +871,17 @@ class Module extends AbstractModule
         $qb = $event->getParam('queryBuilder');
         $adapter = $event->getTarget();
 
-        /** @see \AdvancedSearch\Stdlib\SearchResources::startOverrideRequest() */
-        /** @see \AdvancedSearch\Stdlib\SearchResources::buildInitialQuery() */
-        $this->getServiceLocator()->get('AdvancedSearch\SearchResources')
+        $searchResources = $this->getServiceLocator()->get('AdvancedSearch\SearchResources');
+
+        // Handle case when `initialize=false` was passed, which skips the
+        // `api.search.pre` event. In that case, startOverrideRequest was not
+        // called, so we need to do it here before endOverrideRequest.
+        // @see \AdvancedSearch\Stdlib\SearchResources::startOverrideRequest()
+        if ($request->getOption('override') === null) {
+            $searchResources->startOverrideRequest($request);
+        }
+
+        $searchResources
             ->endOverrideRequest($request)
             ->setAdapter($adapter)
             // Process the query for overridden keys.
@@ -877,6 +954,16 @@ class Module extends AbstractModule
 
         $headLink
             ->appendStylesheet($assetUrl('css/advanced-search-form.css', 'AdvancedSearch'));
+
+        // Load autocomplete JS/CSS when filter autosuggest is enabled.
+        $settingHelper = $isSite ? 'siteSetting' : 'setting';
+        if ($plugins->get($settingHelper)('advancedsearch_filter_value_autosuggest_whitelist')) {
+            $headLink
+                ->appendStylesheet($assetUrl('css/common-autocomplete.css', 'Common'));
+            $headScript
+                ->appendFile($assetUrl('vendor/jquery-autocomplete/jquery.autocomplete.min.js', 'Common'), 'text/javascript', ['defer' => 'defer']);
+        }
+
         $headScript
             ->appendFile($assetUrl('js/advanced-search-form.js', 'AdvancedSearch'), 'text/javascript', ['defer' => 'defer']);
 
@@ -956,17 +1043,6 @@ class Module extends AbstractModule
         $query = $event->getParam('query', []);
         if ($query) {
             if (!empty($query['property'])) {
-                // TODO Clean joiner and type for property.
-                if (in_array('common/advanced-search/properties-improved', $partials)) {
-                    foreach ($query['property'] as $propertyField) {
-                        if (array_key_exists('property', $propertyField) && !is_array($propertyField['property'])) {
-                            $propertyField['property'] = (array) $propertyField['property'];
-                        }
-                        if (array_key_exists('text', $propertyField) && is_array($propertyField['text'])) {
-                            $propertyField['text'] = count($propertyField['text']) === 1 ? reset($propertyField['text']) : '';
-                        }
-                    }
-                }
                 if (in_array('common/advanced-search/properties', $partials)) {
                     foreach ($query['property'] as $propertyField) {
                         // TODO Clean joiner and type for property.
@@ -1056,8 +1132,8 @@ class Module extends AbstractModule
          */
         $request = $event->getParam('request');
 
-        // Unlike module Bulk Edit, "append" was used, because a
-        // hidden element was added to manage indexation at the end.
+        // Unlike module Bulk Edit, "append" was used, because a hidden element
+        // was added to manage indexation at the end.
         // Nevertheless, it makes "remove" and "append" not indexed.
         // This process avoids doctrine issue on properties, reloaded to check
         // resource templates in the core.
@@ -1085,8 +1161,365 @@ class Module extends AbstractModule
     }
 
     /**
-     * @see \Omeka\Module::attachListeners().
+     * Index multiple resources created through a batch create.
+     *
+     * The core batchCreate() runs sub-creates with "finalize" disabled, so the
+     * per-resource "api.create.post" event is not triggered: this listener is
+     * required to index resources imported via api->batchCreate (e.g. CSV
+     * Import). Indexation is deferred to a single job (see deferIndexResource).
      */
+    public function postBatchCreateSearchEngine(Event $event): void
+    {
+        /**
+         * @var \Omeka\Api\Request $request
+         * @var \Omeka\Api\Response $response
+         * @var string $resourceType
+         */
+        $request = $event->getParam('request');
+        $response = $event->getParam('response');
+        $resourceType = $request->getResource();
+
+        $content = $response->getContent();
+        if (!is_array($content)) {
+            return;
+        }
+        foreach ($content as $resource) {
+            if (is_object($resource)) {
+                $resourceId = method_exists($resource, 'id')
+                    ? (int) $resource->id()
+                    : (method_exists($resource, 'getId') ? (int) $resource->getId() : 0);
+            } else {
+                $resourceId = (int) $resource;
+            }
+            if ($resourceId) {
+                $this->deferIndexResource($resourceType, $resourceId);
+            }
+        }
+    }
+
+    /**
+     * Store bounded list of the first search ids in session.
+     *
+     * It allows the resource page block "resourceNav" to display a prev/next
+     * navigation within the last search results on the item page.
+     *
+     * Called on the AdvancedSearch search page (Solr, Internal, …).
+     */
+    public function storeResourceNavFromSearch(Event $event): void
+    {
+        $services = $this->getServiceLocator();
+        if (!$services->get('Omeka\Status')->isSiteRequest()) {
+            return;
+        }
+
+        [$siteSettings, $limit, $enabledTypes] = $this->resourceNavContext();
+        if (!$limit) {
+            return;
+        }
+
+        /**
+         * @var \AdvancedSearch\Response $response
+         * @var \AdvancedSearch\Query $query
+         * @var \AdvancedSearch\Api\Representation\SearchConfigRepresentation $searchConfig
+         * @var \Omeka\Api\Representation\SiteRepresentation $site
+         */
+        $view = $event->getTarget();
+        $response = $view->response ?? null;
+        $query = $view->query ?? null;
+        $searchConfig = $view->searchConfig ?? null;
+        $site = $view->site ?? null;
+        if (!$response || !$query || !$searchConfig || !$site) {
+            return;
+        }
+
+        // Detect if the current search page is actually an item set browse
+        // redirected here by AdvancedSearch MvcListeners::redirectItemSet().
+        $mvcEvent = $services->get('Application')->getMvcEvent();
+        $routeMatch = $mvcEvent->getRouteMatch();
+        $redirectedFromItemSet = $routeMatch
+            && $routeMatch->getParam('redirected') === 'item-set';
+        $redirectedItemSetId = $redirectedFromItemSet
+            ? (int) $routeMatch->getParam('item-set-id')
+            : 0;
+
+        $targetType = $redirectedItemSetId ? 'collection' : 'search';
+        if (!in_array($targetType, $enabledTypes, true)) {
+            return;
+        }
+
+        $request = $services->get('Request');
+        $httpQuery = method_exists($request, 'getQuery') ? $request->getQuery()->toArray() : [];
+
+        try {
+            $clonedQuery = clone $query;
+            $clonedQuery->setLimitPage(1, $limit);
+            $limitedResponse = $searchConfig->searchEngine()
+                ->querier()
+                ->setQuery($clonedQuery)
+                ->query();
+        } catch (\Throwable $e) {
+            return;
+        }
+
+        $results = $limitedResponse->getResults('items') ?: [];
+        $ids = [];
+        foreach ($results as $result) {
+            if (isset($result['id'])) {
+                $ids[] = (int) $result['id'];
+            }
+        }
+        if (!$ids) {
+            return;
+        }
+        $total = (int) ($limitedResponse->getResourceTotalResults('items') ?: count($ids));
+
+        if ($targetType === 'collection') {
+            // Fetch the item set to get its title and URL; themes remain
+            // responsible for any site-specific display rule.
+            $label = '';
+            $contextUrl = $request->getRequestUri();
+            try {
+                /** @var \Omeka\Api\Representation\ItemSetRepresentation $itemSet */
+                $itemSet = $services->get('Omeka\ApiManager')
+                    ->read('item_sets', $redirectedItemSetId)
+                    ->getContent();
+                $label = (string) $itemSet->displayTitle();
+                $contextUrl = $itemSet->siteUrl();
+            } catch (\Throwable $e) {
+            }
+            $this->saveResourceNavSession([
+                'site_id' => $site->id(),
+                'type' => 'collection',
+                'subtype' => '',
+                'label' => $label,
+                'url' => $contextUrl,
+                'ids' => $ids,
+                'total' => $total,
+                'limit' => $limit,
+                'item_set_id' => $redirectedItemSetId,
+            ]);
+            return;
+        }
+
+        $label = '';
+        foreach (['q', 'fulltext_search'] as $k) {
+            if (!empty($httpQuery[$k]) && is_scalar($httpQuery[$k])) {
+                $label = trim((string) $httpQuery[$k]);
+                break;
+            }
+        }
+
+        $this->saveResourceNavSession([
+            'site_id' => $site->id(),
+            'type' => 'search',
+            'subtype' => '',
+            'label' => $label,
+            'url' => $request->getRequestUri(),
+            'ids' => $ids,
+            'total' => $total,
+            'limit' => $limit,
+        ]);
+    }
+
+    /**
+     * Store browse context (item set or general browse) from Omeka core.
+     *
+     * The item browse controller is used for item set. Only item set contexts
+     * are stored; general browses without filter are ignored.
+     */
+    public function storeResourceNavFromBrowse(Event $event): void
+    {
+        $services = $this->getServiceLocator();
+        if (!$services->get('Omeka\Status')->isSiteRequest()) {
+            return;
+        }
+
+        [$siteSettings, $limit, $enabledTypes] = $this->resourceNavContext();
+        if (!$limit || !in_array('collection', $enabledTypes, true)) {
+            return;
+        }
+
+        $view = $event->getTarget();
+
+        /** @var \Omeka\Api\Representation\SiteRepresentation|null $site */
+        $site = $view->site ?? null;
+        if (!$site) {
+            $site = $services->get('ControllerPluginManager')->get('currentSite')();
+        }
+        if (!$site) {
+            return;
+        }
+
+        // Only store when an item set is displayed (item-set/show context).
+        /** @var \Omeka\Api\Representation\ItemSetRepresentation|null $itemSet */
+        $itemSet = $view->itemSet ?? null;
+        if (!$itemSet) {
+            return;
+        }
+
+        $request = $services->get('Request');
+        $httpQuery = method_exists($request, 'getQuery') ? $request->getQuery()->toArray() : [];
+
+        $apiQuery = $httpQuery;
+        $apiQuery['site_id'] = $site->id();
+        $apiQuery['item_set_id'] = $itemSet->id();
+        $apiQuery['limit'] = $limit;
+        $apiQuery['offset'] = 0;
+        unset($apiQuery['page'], $apiQuery['per_page']);
+
+        try {
+            /** @var \Omeka\Api\Manager $api */
+            $api = $services->get('Omeka\ApiManager');
+            $apiResponse = $api->search('items', $apiQuery, ['returnScalar' => 'id']);
+            $ids = array_values(array_map('intval', $apiResponse->getContent() ?: []));
+            $total = (int) $apiResponse->getTotalResults();
+        } catch (\Throwable $e) {
+            return;
+        }
+        if (!$ids) {
+            return;
+        }
+
+        $this->saveResourceNavSession([
+            'site_id' => $site->id(),
+            'type' => 'collection',
+            'subtype' => '',
+            'label' => $itemSet->displayTitle(),
+            'url' => $itemSet->siteUrl(),
+            'ids' => $ids,
+            'total' => $total,
+            'limit' => $limit,
+            'item_set_id' => $itemSet->id(),
+        ]);
+    }
+
+    /**
+     * Store selection show context, triggered from selection show template.
+     */
+    public function storeResourceNavFromSelection(Event $event): void
+    {
+        $services = $this->getServiceLocator();
+        if (!$services->get('Omeka\Status')->isSiteRequest()) {
+            return;
+        }
+
+        [$siteSettings, $limit, $enabledTypes] = $this->resourceNavContext();
+        if (!$limit || !in_array('selection', $enabledTypes, true)) {
+            return;
+        }
+
+        $view = $event->getTarget();
+
+        /** @var \Selection\Api\Representation\SelectionRepresentation|null $selection */
+        $selection = $view->selection ?? null;
+        if (!$selection) {
+            return;
+        }
+
+        $selectionId = (int) $selection->id();
+
+        // Visibility: public+validated, or owned by the current user, or user
+        // with view-all permission. Match the SelectionController rules.
+        $auth = $services->get('Omeka\AuthenticationService');
+        $user = $auth->hasIdentity() ? $auth->getIdentity() : null;
+        $acl = $services->get('Omeka\Acl');
+        $canViewAll = $user && class_exists(\Selection\Entity\Selection::class)
+            && $acl->userIsAllowed(\Selection\Entity\Selection::class, 'view-all');
+        if (!$canViewAll) {
+            $isOwner = $user
+                && method_exists($selection, 'owner')
+                && $selection->owner()
+                && $selection->owner()->id() === $user->getId();
+            $isPublicAndValidated = method_exists($selection, 'isPublicAndValidated')
+                ? (bool) $selection->isPublicAndValidated()
+                : false;
+            if (!$isOwner && !$isPublicAndValidated) {
+                return;
+            }
+        }
+
+        $site = $view->site ?? null;
+        if (!$site) {
+            $site = $services->get('ControllerPluginManager')->get('currentSite')();
+        }
+        if (!$site) {
+            return;
+        }
+
+        /** @var \Omeka\Api\Manager $api */
+        $api = $services->get('Omeka\ApiManager');
+        try {
+            $srResponse = $api->search('selection_resources', [
+                'selection_id' => $selectionId,
+                'limit' => $limit,
+                'offset' => 0,
+                'sort_by' => 'id',
+                'sort_order' => 'asc',
+            ]);
+            $selectionResources = $srResponse->getContent() ?: [];
+            $total = (int) $srResponse->getTotalResults();
+        } catch (\Throwable $e) {
+            return;
+        }
+
+        $ids = [];
+        foreach ($selectionResources as $sr) {
+            $resource = method_exists($sr, 'resource') ? $sr->resource() : null;
+            if ($resource && $resource->resourceName() === 'items') {
+                $ids[] = (int) $resource->id();
+            }
+        }
+        if (!$ids) {
+            return;
+        }
+
+        $request = $services->get('Request');
+        $url = method_exists($request, 'getRequestUri') ? $request->getRequestUri() : '';
+
+        $this->saveResourceNavSession([
+            'site_id' => $site->id(),
+            'type' => 'selection',
+            'subtype' => '',
+            'label' => method_exists($selection, 'displayTitle')
+                ? (string) $selection->displayTitle()
+                : (method_exists($selection, 'label') ? (string) $selection->label() : ''),
+            'url' => $url,
+            'ids' => $ids,
+            'total' => $total,
+            'limit' => $limit,
+            'selection_id' => $selectionId,
+        ]);
+    }
+
+    /**
+     * @return array{0: \Omeka\Settings\SiteSettings, 1: int, 2: array}
+     */
+    protected function resourceNavContext(): array
+    {
+        $services = $this->getServiceLocator();
+        $siteSettings = $services->get('Omeka\Settings\Site');
+        $limit = (int) $siteSettings->get('advancedsearch_resource_nav_limit', 25);
+        $enabledTypes = $siteSettings->get('advancedsearch_resource_nav_types', ['search', 'collection', 'selection']);
+        if (!is_array($enabledTypes)) {
+            $enabledTypes = [];
+        }
+        return [$siteSettings, $limit, $enabledTypes];
+    }
+
+    protected function saveResourceNavSession(array $data): void
+    {
+        $sessionManager = \Laminas\Session\Container::getDefaultManager();
+        if (!$sessionManager->sessionExists()) {
+            try {
+                $sessionManager->start();
+            } catch (\Throwable $e) {
+                return;
+            }
+        }
+        $session = new \Laminas\Session\Container('AdvancedSearch');
+        $session->resource_nav = $data;
+    }
+
     public function appendBrowseAfter(Event $event): void
     {
         /**
@@ -1117,23 +1550,10 @@ class Module extends AbstractModule
     protected function runJobIndexSearch(string $resourceType, array $ids): void
     {
         $services = $this->getServiceLocator();
-        $api = $services->get('Omeka\ApiManager');
 
         // There is a single job for all engines, so quick check if needed.
-
-        /** @var \AdvancedSearch\Api\Representation\SearchEngineRepresentation[] $searchEngines */
-        $searchEngines = $api->search('search_engines')->getContent();
-        $searchEngineIds = [];
-        foreach ($searchEngines as $searchEngine) {
-            $indexer = $searchEngine->indexer();
-            if ($indexer->canIndex($resourceType)
-                && in_array($resourceType, $searchEngine->setting('resource_types', []))
-            ) {
-                $searchEngineIds[] = $searchEngine->id();
-            }
-        }
-
-        if (!count($searchEngineIds)) {
+        $searchEngineIds = $this->indexableSearchEngineIds($resourceType);
+        if (!$searchEngineIds) {
             return;
         }
 
@@ -1152,7 +1572,7 @@ class Module extends AbstractModule
         $jobArgs['force'] = true;
         try {
             $jobDispatcher->dispatch(\AdvancedSearch\Job\IndexSearch::class, $jobArgs, $strategy);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $logger->err(
                 'Unable to launch indexing metadata: {message}', // @translate
                 ['message' => $e->getMessage()]
@@ -1182,9 +1602,6 @@ class Module extends AbstractModule
             return;
         }
 
-        $services = $this->getServiceLocator();
-        $api = $services->get('Omeka\ApiManager');
-
         /**
          * @var \Omeka\Api\Request $request
          * @var \Omeka\Api\Response $response
@@ -1198,22 +1615,32 @@ class Module extends AbstractModule
         $resource = $response->getContent();
         $resourceId = method_exists($resource, 'id') ? (int) $resource->id() : (int) $resource->getId();
         $resourceId = $resourceId ?: (int) $request->getId();
-        $representation = null;
 
-        /** @var \AdvancedSearch\Api\Representation\SearchEngineRepresentation[] $searchEngines */
-        $searchEngines = $api->search('search_engines')->getContent();
-        foreach ($searchEngines as $searchEngine) {
-            if ($searchEngine->indexer()->canIndex($resourceType)
-                && in_array($resourceType, $searchEngine->setting('resource_types', []))
-            ) {
-                if ($request->getOperation() === 'delete') {
+        // Deletions are applied immediately: a deferred reindex job cannot
+        // remove a resource that no longer exists.
+        if ($request->getOperation() === 'delete') {
+            $api = $this->getServiceLocator()->get('Omeka\ApiManager');
+            /** @var \AdvancedSearch\Api\Representation\SearchEngineRepresentation[] $searchEngines */
+            $searchEngines = $api->search('search_engines')->getContent();
+            foreach ($searchEngines as $searchEngine) {
+                $isIndexingEnabled = filter_var($searchEngine->setting('is_indexing_enabled', true), FILTER_VALIDATE_BOOLEAN);
+                if (!$isIndexingEnabled) {
+                    continue;
+                }
+                if ($searchEngine->indexer()->canIndex($resourceType)
+                    && in_array($resourceType, $searchEngine->setting('resource_types', []))
+                ) {
                     $this->deleteIndexResource($searchEngine, $resourceType, $resourceId);
-                } else {
-                    $representation ??= $api->read($resourceType, ['id' => $resourceId])->getContent();
-                    $this->updateIndexResource($searchEngine, $representation);
                 }
             }
+            return;
         }
+
+        // Creations and updates are deferred: when many resources are saved in
+        // a single request or job (batch create, import...), a single
+        // IndexSearch job is dispatched at shutdown over all accumulated ids,
+        // instead of indexing each resource synchronously.
+        $this->deferIndexResource($resourceType, $resourceId);
     }
 
     /**
@@ -1225,24 +1652,83 @@ class Module extends AbstractModule
             return;
         }
 
-        $services = $this->getServiceLocator();
-        $api = $services->get('Omeka\ApiManager');
-
         $request = $event->getParam('request');
         $response = $event->getParam('response');
         $itemId = $request->getValue('itemId')
             ?: $response->getContent()->getItem()->getId();
-        $item = $api->read('items', $itemId)->getContent();
 
+        // A media change is indexed through its parent item (deferred).
+        $this->deferIndexResource('items', (int) $itemId);
+    }
+
+    /**
+     * Defer the indexation of a resource to a single job at shutdown.
+     *
+     * When many resources are saved in a single request or job (batch create,
+     * import...), the per-resource events would index each resource
+     * synchronously, which is slow. Instead, ids are accumulated per resource
+     * type and one IndexSearch job is dispatched at shutdown over all of them.
+     */
+    protected function deferIndexResource(string $resourceType, int $resourceId): void
+    {
+        $engineIds = $this->indexableSearchEngineIds($resourceType);
+        if (!$engineIds) {
+            return;
+        }
+
+        /** @var \Common\Stdlib\DeferredJobDispatch $deferred */
+        $deferred = $this->getServiceLocator()->get('Common\DeferredJobDispatch');
+        $deferred->defer(
+            \AdvancedSearch\Job\IndexSearch::class,
+            'advancedsearch_index_search_' . $resourceType,
+            $resourceId,
+            function (string $key, array $ids) use ($resourceType, $engineIds): array {
+                $ids = array_values(array_unique(array_map('intval', $ids)));
+                if (!$ids) {
+                    return [];
+                }
+                return [
+                    'search_engine_ids' => $engineIds,
+                    'clear_index' => false,
+                    'resource_ids' => $ids,
+                    'resource_types' => [$resourceType],
+                    'force' => true,
+                ];
+            }
+        );
+    }
+
+    /**
+     * Ids of the search engines that index a resource type, with indexing
+     * enabled. Cached per request.
+     *
+     * @return int[]
+     */
+    protected function indexableSearchEngineIds(string $resourceType): array
+    {
+        if (array_key_exists($resourceType, $this->indexableSearchEngineIds)) {
+            return $this->indexableSearchEngineIds[$resourceType];
+        }
+
+        $api = $this->getServiceLocator()->get('Omeka\ApiManager');
         /** @var \AdvancedSearch\Api\Representation\SearchEngineRepresentation[] $searchEngines */
         $searchEngines = $api->search('search_engines')->getContent();
+        $engineIds = [];
         foreach ($searchEngines as $searchEngine) {
-            if ($searchEngine->indexer()->canIndex('items')
-                && in_array('items', $searchEngine->setting('resource_types', []))
+            $isIndexingEnabled = filter_var($searchEngine->setting('is_indexing_enabled', true), FILTER_VALIDATE_BOOLEAN);
+            if (!$isIndexingEnabled) {
+                continue;
+            }
+            $indexer = $searchEngine->indexer();
+            if ($indexer->canIndex($resourceType)
+                && in_array($resourceType, $searchEngine->setting('resource_types', []))
             ) {
-                $this->updateIndexResource($searchEngine, $item);
+                $engineIds[] = $searchEngine->id();
             }
         }
+        $engineIds = array_values(array_unique($engineIds));
+
+        return $this->indexableSearchEngineIds[$resourceType] = $engineIds;
     }
 
     /**
@@ -1257,7 +1743,7 @@ class Module extends AbstractModule
         $indexer = $searchEngine->indexer();
         try {
             $indexer->deleteResource($resourceType, $id);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $services = $this->getServiceLocator();
             $logger = $services->get('Omeka\Logger');
             $logger->err(
@@ -1273,62 +1759,104 @@ class Module extends AbstractModule
     }
 
     /**
-     * Update the index in search engine for a resource.
+     * Handle cron execute event from EasyAdmin/Cron module.
      *
-     * @param SearchEngineRepresentation $searchEngine
-     * @param AbstractResourceRepresentation $resource
+     * Triggered by `easyadmin.cron.execute` on `EasyAdmin\Job\CronTasks`.
      */
-    protected function updateIndexResource(SearchEngineRepresentation $searchEngine, AbstractResourceRepresentation $resource): void
+    public function handleCronExecute(Event $event): void
     {
-        $resourceToIndex = $this->filterVisibility($searchEngine, [$resource]);
-        if (!count($resourceToIndex)) {
+        $taskId = $event->getParam('task_id');
+        if ($taskId !== 'search_index') {
             return;
         }
 
-        $indexer = $searchEngine->indexer();
-        try {
-            $indexer->indexResource($resource);
-        } catch (\Exception $e) {
-            $services = $this->getServiceLocator();
-            $logger = $services->get('Omeka\Logger');
-            $logger->err(
-                'Unable to index metadata of resource #{resource_id} for search in search engine "{name}": {message}', // @translate
-                ['resource_id' => $resource->id(), 'name' => $searchEngine->name(), 'message' => $e->getMessage()]
-            );
-            $messenger = $services->get('ControllerPluginManager')->get('messenger');
-            $messenger->addWarning(new PsrMessage(
-                'Unable to update the search index for resource #{resource_id} in search engine "{name}": see log.', // @translate
-                ['resource_id' => $resource->id(), 'name' => $searchEngine->name()]
-            ));
+        $services = $this->getServiceLocator();
+        $settings = $services->get('Omeka\Settings');
+        if (!$settings->get('advancedsearch_cron_index')) {
+            return;
         }
+
+        $this->runCronIndexSearch();
+        $event->setParam('handled', true);
     }
 
     /**
-     * @param SearchEngineRepresentation $searchEngine
-     * @param AbstractResourceRepresentation[] $resources
-     * @return array
+     * Handle cron reindexation independently when EasyAdmin/Cron is not installed.
+     *
+     * This method is triggered on view.layout to execute scheduled
+     * reindexation without requiring the EasyAdmin or Cron module.
      */
-    protected function filterVisibility(SearchEngineRepresentation $searchEngine, array $resources): array
+    public function handleCron(Event $event): void
     {
-        $visibility = $searchEngine->setting('visibility');
-        if (!in_array($visibility, ['public', 'private'])) {
-            return $resources;
+        $services = $this->getServiceLocator();
+
+        /** @var \Omeka\Mvc\Status $status */
+        $status = $services->get('Omeka\Status');
+        if (!$status->isAdminRequest()) {
+            return;
         }
-        /** @var \Omeka\Api\Representation\AbstractResourceRepresentation $resource */
-        if ($visibility === 'private') {
-            foreach ($resources as $key => $resource) {
-                if ($resource->isPublic()) {
-                    unset($resources[$key]);
-                }
-            }
-        } else {
-            foreach ($resources as $key => $resource) {
-                if (!$resource->isPublic()) {
-                    unset($resources[$key]);
-                }
+
+        /** @var \Omeka\Settings\Settings $settings */
+        $settings = $services->get('Omeka\Settings');
+
+        if (!$settings->get('advancedsearch_cron_index')) {
+            return;
+        }
+
+        // Check frequency (at most once per day = 86400 seconds).
+        $lastCron = (int) $settings->get('advancedsearch_cron_last');
+        $time = time();
+        if ($lastCron + 86400 > $time) {
+            return;
+        }
+        $settings->set('advancedsearch_cron_last', $time);
+
+        $this->runCronIndexSearch();
+    }
+
+    /**
+     * Run the reindexation of all search engines as a background job.
+     */
+    protected function runCronIndexSearch(): void
+    {
+        $services = $this->getServiceLocator();
+        $api = $services->get('Omeka\ApiManager');
+        $logger = $services->get('Omeka\Logger');
+
+        /** @var \AdvancedSearch\Api\Representation\SearchEngineRepresentation[] $searchEngines */
+        $searchEngines = $api->search('search_engines')->getContent();
+        if (!count($searchEngines)) {
+            return;
+        }
+
+        $searchEngineIds = [];
+        foreach ($searchEngines as $searchEngine) {
+            $indexer = $searchEngine->indexer();
+            if ($indexer->canIndex('items')
+                || $indexer->canIndex('item_sets')
+                || $indexer->canIndex('media')
+            ) {
+                $searchEngineIds[] = $searchEngine->id();
             }
         }
-        return array_values($resources);
+        if (!count($searchEngineIds)) {
+            return;
+        }
+
+        $jobArgs = [];
+        $jobArgs['search_engine_ids'] = $searchEngineIds;
+        $jobArgs['clear_index'] = false;
+        $jobArgs['force'] = false;
+
+        $dispatcher = $services->get(\Omeka\Job\Dispatcher::class);
+        try {
+            $dispatcher->dispatch(\AdvancedSearch\Job\IndexSearch::class, $jobArgs);
+        } catch (\Throwable $e) {
+            $logger->err(
+                'AdvancedSearch cron: unable to launch reindexation: {message}', // @translate
+                ['message' => $e->getMessage()]
+            );
+        }
     }
 
     /**
@@ -1365,6 +1893,19 @@ class Module extends AbstractModule
             return;
         }
 
+        // Always load advanced-search-form assets in admin: the FormQuery
+        // delegator only loads them when an Omeka\Form\Element\Query is
+        // rendered server-side, so blocks added dynamically via XHR
+        // (BrowsePreview, etc.) would otherwise miss the chosen-select init and
+        // the sidebar handlers (o:sidebar-content-loaded).
+        if ($status->isAdminRequest()) {
+            $assetUrl = $plugins->get('assetUrl');
+            $plugins->get('headLink')
+                ->appendStylesheet($assetUrl('css/advanced-search-form.css', 'AdvancedSearch'));
+            $plugins->get('headScript')
+                ->appendFile($assetUrl('js/advanced-search-form.js', 'AdvancedSearch'), 'text/javascript', ['defer' => 'defer']);
+        }
+
         if (!$searchConfig) {
             return;
         }
@@ -1373,7 +1914,7 @@ class Module extends AbstractModule
         try {
             /** @var \AdvancedSearch\Api\Representation\SearchConfigRepresentation $searchConfig */
             $searchConfig = $plugins->get('api')->read('search_configs', [is_numeric($searchConfig) ? 'id' : 'slug' => $searchConfig])->getContent();
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return;
         }
 
@@ -1406,6 +1947,7 @@ class Module extends AbstractModule
             }
 
             $plugins->get('headLink')
+                ->appendStylesheet($assetUrl('css/common-autocomplete.css', 'Common'))
                 ->appendStylesheet($assetUrl('css/advanced-search-admin.css', 'AdvancedSearch'));
             $plugins->get('headScript')
                 ->appendScript($script)
@@ -1449,7 +1991,7 @@ class Module extends AbstractModule
             if ($defaultSite) {
                 try {
                     $site = $api->read('sites', ['id' => $defaultSite])->getContent();
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
                 }
             }
         }
@@ -1462,14 +2004,14 @@ class Module extends AbstractModule
         if ($searchConfigId) {
             try {
                 $searchConfig = $api->read('search_configs', [is_numeric($searchConfigId) ? 'id' : 'slug' => $searchConfigId])->getContent();
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
             }
         }
         if (!$searchConfig) {
             try {
                 $searchConfig = $api->search('search_configs', ['limit' => 1])->getContent();
                 $searchConfig = reset($searchConfig);
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
             }
         }
         if (!$searchConfig) {
@@ -1491,6 +2033,17 @@ class Module extends AbstractModule
         // Compatibility for old themes.
         $siteSettings->set('advancedsearch_redirect_itemsets', ['default' => 'browse'], $siteId);
         $siteSettings->set('advancedsearch_redirect_itemset', 'browse', $siteId);
+    }
+
+    public function refreshSearchConfigsList(Event $event): void
+    {
+        $services = $this->getServiceLocator();
+        $connection = $services->get('Omeka\Connection');
+        $settings = $services->get('Omeka\Settings');
+        $rows = $connection
+            ->executeQuery('SELECT `id`, `slug` FROM `search_config` ORDER BY `id` ASC')
+            ->fetchAllKeyValue();
+        $settings->set('advancedsearch_all_configs', array_map('strval', $rows));
     }
 
     protected function installResources(): void
@@ -1545,7 +2098,7 @@ class Module extends AbstractModule
                 'The internal search engine (sql) can be edited in the {link_url}search manager{link_end}.', // @translate
                 [
                     // Don't use the url helper, the route is not available during install.
-                    'link_url' => sprintf('<a href="%s">', $urlHelper('admin') . '/search-manager/engine/' . $searchEngineId . '/edit'),
+                    'link_url' => sprintf('<a href="%s">', htmlspecialchars($urlHelper('admin') . '/search-manager/engine/' . $searchEngineId . '/edit')),
                     'link_end' => '</a>',
                 ]
             );
@@ -1581,7 +2134,7 @@ class Module extends AbstractModule
                 'The {link_url}internal suggester{link_end} (sql) will be available after indexation.', // @translate
                 [
                     // Don't use the url helper, the route is not available during install.
-                    'link_url' => sprintf('<a href="%s">', $urlHelper('admin') . '/search-manager/suggester/' . $suggesterId . '/edit'),
+                    'link_url' => sprintf('<a href="%s">', htmlspecialchars($urlHelper('admin') . '/search-manager/suggester/' . $suggesterId . '/edit')),
                     'link_end' => '</a>',
                 ]
             );
@@ -1619,9 +2172,9 @@ class Module extends AbstractModule
                 [
                     // Don't use the module routes: they are not available during install.
                     'link_end' => '</a>',
-                    'link_1' => sprintf('<a href="%s">', $urlHelper('admin') . '/search-manager/config/' . $searchConfigId . '/edit'),
-                    'link_2' => sprintf('<a href="%s">', $urlHelper('admin') . '/search-manager/config/' . $searchConfigId . '/configure'),
-                    'link_3' => sprintf('<a href="%s">', $urlHelper('admin') . '/setting#advancedsearch_main_config'),
+                    'link_1' => sprintf('<a href="%s">', htmlspecialchars($urlHelper('admin') . '/search-manager/config/' . $searchConfigId . '/edit')),
+                    'link_2' => sprintf('<a href="%s">', htmlspecialchars($urlHelper('admin') . '/search-manager/config/' . $searchConfigId . '/configure')),
+                    'link_3' => sprintf('<a href="%s">', htmlspecialchars($urlHelper('admin') . '/setting#advancedsearch_main_config')),
                 ]
             );
             $message->setEscapeHtml(false);

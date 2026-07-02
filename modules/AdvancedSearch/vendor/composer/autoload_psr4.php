@@ -6,5 +6,5 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
-    'Laminas\\Feed\\' => array($vendorDir . '/laminas/laminas-feed/src'),
+    'AdvancedSearch\\' => array($baseDir . '/src'),
 );

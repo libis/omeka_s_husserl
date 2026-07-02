@@ -52,19 +52,39 @@ class Module extends AbstractModule
         // At this point, the config is read only, so it is copied and replaced.
         $config = $configListener->getMergedConfig(false);
 
-        // Manage the routes for the main site when "s/site-slug/" is skipped.
-        // So copy routes from "site", without starting "/".
+        $config = $this->copyChildRoutesToTop($config);
+
+        $configListener->setMergedConfig($config);
+    }
+
+    /**
+     * Copy child routes of site to top for main site: skip s/slug/, remove leading /.
+     *
+     * Should be a specific function to manage tests.
+     *
+     * The "top" route serves the main site home with controller "Page", but
+     * child routes inherit the controller from their parent. Under "site" they
+     * inherit "Index" (the site default controller); module routes without an
+     * explicit controller (for example Collecting) must keep it under "top"
+     * too, otherwise they resolve to a "...\Page" controller that does not
+     * exist (page not found on submit with module Collecting).
+     */
+    protected function copyChildRoutesToTop(array $config): array
+    {
+        $siteController = $config['router']['routes']['site']['options']['defaults']['controller'] ?? null;
         foreach ($config['router']['routes']['site']['child_routes'] as $routeName => $options) {
             // Skip some routes for pages that are set directly in the config.
             if (isset($config['router']['routes']['top']['child_routes'][$routeName])) {
                 continue;
             }
+            if ($siteController !== null && !isset($options['options']['defaults']['controller'])) {
+                $options['options']['defaults']['controller'] = $siteController;
+            }
             $config['router']['routes']['top']['child_routes'][$routeName] = $options;
             $config['router']['routes']['top']['child_routes'][$routeName]['options']['route'] =
-                ltrim($config['router']['routes']['top']['child_routes'][$routeName]['options']['route'], '/');
+                ltrim($options['options']['route'], '/');
         }
-
-        $configListener->setMergedConfig($config);
+        return $config;
     }
 
     public function getConfig()
@@ -102,20 +122,43 @@ class Module extends AbstractModule
 
         // The page controller is already allowed, because it's an override.
         $this->addRoutes();
+
+        // Rebuild the route data cache when it is missing, typically right
+        // after a deployment of this version: the file does not exist yet and
+        // is otherwise only (re)built on a relevant event (install, upgrade,
+        // config or site save). This paid once keeps the main site routes
+        // available without a database read in getConfig().
+        if (!is_readable($this->getRouteDataCachePath())) {
+            $this->cacheCleanData();
+        }
     }
 
     protected function preInstall(): void
     {
         $services = $this->getServiceLocator();
-        $plugins = $services->get('ControllerPluginManager');
-        $translate = $plugins->get('translate');
+        $translator = $services->get('MvcTranslator');
 
-        if (!method_exists($this, 'checkModuleActiveVersion') || !$this->checkModuleActiveVersion('Common', '3.4.81')) {
-            $message = new \Omeka\Stdlib\Message(
-                $translate('The module %1$s should be upgraded to version %2$s or later.'), // @translate
-                'Common', '3.4.81'
+        $errors = [];
+
+        if (!method_exists($this, 'checkModuleActiveVersion') || !$this->checkModuleActiveVersion('Common', '3.4.86')) {
+            $errors[] = (string) new \Omeka\Stdlib\Message(
+                $translator->translate('The module %1$s should be upgraded to version %2$s or later.'), // @translate
+                'Common', '3.4.86'
             );
-            throw new \Omeka\Module\Exception\ModuleCannotInstallException((string) $message);
+        }
+
+        $config = $services->get('Config');
+        $basePath = $config['file_store']['local']['base_path'] ?: (OMEKA_PATH . '/files');
+
+        if (!$this->checkDestinationDir($basePath . '/cleanurl')) {
+            $errors[] = (string) (new PsrMessage(
+                'The directory "{directory}" is not writeable.', // @translate
+                ['directory' => $basePath . '/xsl']
+            ))->setTranslator($translator);
+        }
+
+        if ($errors) {
+            throw new \Omeka\Module\Exception\ModuleCannotInstallException(implode("\n", $errors));
         }
     }
 
@@ -217,6 +260,22 @@ class Module extends AbstractModule
             [$this, 'handleSaveSite']
         );
 
+        // The main site is the general Omeka setting "default_site", and the
+        // site prefixes are module settings; both can change at any time. Omeka
+        // 4.2 triggers "setting.update"/"setting.insert" on the settings
+        // service, so the route data cache is rebuilt when a relevant setting
+        // changes (no effect on Omeka < 4.2, where the event is not triggered).
+        $sharedEventManager->attach(
+            \Omeka\Settings\Settings::class,
+            'setting.update',
+            [$this, 'handleMainSettingChange']
+        );
+        $sharedEventManager->attach(
+            \Omeka\Settings\Settings::class,
+            'setting.insert',
+            [$this, 'handleMainSettingChange']
+        );
+
         $sharedEventManager->attach(
             \Omeka\Api\Adapter\SiteAdapter::class,
             'api.create.pre',
@@ -237,6 +296,79 @@ class Module extends AbstractModule
             'api.update.pre',
             [$this, 'handleCheckSlugPage']
         );
+
+        // Add a canonical link to the clean url on public resource and page
+        // pages, so search engines do not index the duplicate (original and
+        // clean) urls as separate pages.
+        foreach ([
+            'Omeka\Controller\Site\Item',
+            'Omeka\Controller\Site\ItemSet',
+            'Omeka\Controller\Site\Media',
+            'Omeka\Controller\Site\Page',
+            'DigitalObject\Controller\Site\DigitalObject',
+        ] as $controller) {
+            $sharedEventManager->attach(
+                $controller,
+                'view.show.after',
+                [$this, 'handleCanonicalUrl']
+            );
+        }
+    }
+
+    /**
+     * Add a canonical link to the clean url, only when the current url is not
+     * already the clean one (no self-referencing link).
+     *
+     * @param Event $event
+     */
+    public function handleCanonicalUrl(Event $event): void
+    {
+        $view = $event->getTarget();
+        if (!$view->setting('cleanurl_canonical')) {
+            return;
+        }
+
+        // Item/media show use "resource", page show uses "page", digital object
+        // show uses "digitalObject".
+        $resource = $view->resource ?? $view->page ?? null;
+        if (!$resource) {
+            return;
+        }
+
+        $canonical = $this->canonicalUrl(
+            $resource->siteUrl(null, true),
+            (string) $view->serverUrl(true)
+        );
+        if ($canonical === null) {
+            return;
+        }
+
+        // Don't add a second canonical link when the theme already set one.
+        $headLink = $view->headLink();
+        foreach ($headLink->getContainer() as $link) {
+            if (($link->rel ?? null) === 'canonical') {
+                return;
+            }
+        }
+        $headLink(['rel' => 'canonical', 'href' => $canonical]);
+    }
+
+    /**
+     * Return the clean url to use as canonical, or null when the current url is
+     * already the clean one (so no self-referencing canonical is added) or when
+     * there is no clean url.
+     *
+     * The comparison is done on the path only (ignoring the query string and a
+     * trailing slash).
+     */
+    public function canonicalUrl(?string $cleanUrl, string $currentUrl): ?string
+    {
+        if (!$cleanUrl) {
+            return null;
+        }
+        $cleanPath = rtrim((string) parse_url($cleanUrl, PHP_URL_PATH), '/');
+        $currentPath = rtrim((string) parse_url($currentUrl, PHP_URL_PATH), '/');
+        return $cleanPath === $currentPath ? null : $cleanUrl;
     }
 
     public function getConfigForm(PhpRenderer $renderer)
@@ -447,6 +579,9 @@ class Module extends AbstractModule
         }
 
         $resourceTypes = ['item_set', 'item', 'media'];
+        if (class_exists('DigitalObject\Module', false)) {
+            $resourceTypes[] = 'digital_object';
+        }
 
         foreach ($resourceTypes as $resourceType) {
             $paramName = 'cleanurl_' . $resourceType;
@@ -567,6 +702,29 @@ class Module extends AbstractModule
     }
 
     /**
+     * Rebuild the route data cache when a routing-related setting changes.
+     *
+     * The main site comes from the general Omeka setting "default_site" and the
+     * prefixes from the module settings; both feed cacheCleanData(). The
+     * computed setting "cleanurl_route_data" is excluded to avoid an infinite
+     * loop, since cacheCleanData() writes it.
+     *
+     * @param Event $event
+     */
+    public function handleMainSettingChange(Event $event): void
+    {
+        $relevant = [
+            'default_site',
+            'cleanurl_site_skip_main',
+            'cleanurl_site_slug',
+            'cleanurl_page_slug',
+        ];
+        if (in_array($event->getParam('id'), $relevant, true)) {
+            $this->cacheCleanData();
+        }
+    }
+
+    /**
      * Check a site before saving it.
      *
      * @param Event $event
@@ -674,41 +832,56 @@ class Module extends AbstractModule
             'sites' => $slugsSite,
         ];
         $settings->set('cleanurl_route_data', $data);
+        $this->writeRouteDataCache($data);
 
         return true;
     }
 
     /**
-     * Read dynamic route data directly from the database.
+     * Path of the file caching the dynamic route data (site slugs, prefixes).
      *
-     * The service manager is not available during getConfig(), so the setting
-     * is read via a direct PDO query.
+     * The data is computed by cacheCleanData() with the service manager, then
+     * cached in this file so getConfig() can read it without any database
+     * access, since neither the service manager nor the database connection are
+     * available at that bootstrap stage.
+     */
+    private function getRouteDataCachePath(): string
+    {
+        return OMEKA_PATH . '/files/cleanurl/route-data.json';
+    }
+
+    /**
+     * Read dynamic route data from the file cache.
+     *
+     * Returns an empty array when the cache is missing (fresh install, or right
+     * after an upgrade before cacheCleanData() runs): the default routing then
+     * applies until the cache is (re)built in onBootstrap() or on config save.
      */
     private function readRouteData(): array
     {
-        $configPath = OMEKA_PATH . '/config/database.ini';
-        if (!is_readable($configPath)) {
+        $path = $this->getRouteDataCachePath();
+        if (!is_readable($path)) {
             return [];
         }
-        $ini = parse_ini_file($configPath);
-        if (!$ini) {
-            return [];
+        $data = json_decode((string) file_get_contents($path), true);
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * Write the dynamic route data to the file cache.
+     */
+    private function writeRouteDataCache(array $data): void
+    {
+        $path = $this->getRouteDataCachePath();
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
         }
-        try {
-            $dsn = sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4',
-                $ini['host'], $ini['dbname']);
-            $pdo = new \PDO($dsn, $ini['user'], $ini['password'], [
-                \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
-            ]);
-            $stmt = $pdo->prepare(
-                "SELECT value FROM setting WHERE id = 'cleanurl_route_data'"
-            );
-            $stmt->execute();
-            $value = $stmt->fetchColumn();
-            return $value ? json_decode($value, true) : [];
-        } catch (\Exception $e) {
-            return [];
-        }
+        @file_put_contents(
+            $path,
+            (string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            LOCK_EX
+        );
     }
 
     /**
@@ -728,6 +901,10 @@ class Module extends AbstractModule
             'item' => 'item',
             'media' => 'media',
         ];
+        $hasDigitalObject = class_exists('DigitalObject\Module', false);
+        if ($hasDigitalObject) {
+            $resourceTypes['digital-object'] = 'digital_object';
+        }
 
         $defaults = [
             'default' => 'resource/{resource_id}',
@@ -751,6 +928,7 @@ class Module extends AbstractModule
             'item_set' => $settings->get('cleanurl_item_set', $defaults) + $defaults,
             'item' => $settings->get('cleanurl_item', $defaults) + $defaults,
             'media' => $settings->get('cleanurl_media', $defaults) + $defaults,
+            'digital_object' => $settings->get('cleanurl_digital_object', $defaults) + $defaults,
             'admin_use' => $settings->get('cleanurl_admin_use', true),
             'admin_reserved' => $settings->get('cleanurl_admin_reserved', []),
             'routes' => [],
@@ -761,8 +939,13 @@ class Module extends AbstractModule
 
         // Default, short and core urls are merged to manage paths simpler,
         // Set the default route the first in stacks if any for performance.
-        // foreach (['resource' => 'resource', 'item_set' => 'item-set', 'item' => 'item', 'media' => 'media'] as $resourceType => $controller) {
-        foreach (['resource', 'item_set', 'item', 'media'] as $resourceType) {
+        // foreach (['resource' => 'resource', 'item_set' => 'item-set', 'item'
+        // => 'item', 'media' => 'media'] as $resourceType => $controller) {
+        $normalizeTypes = ['resource', 'item_set', 'item', 'media'];
+        if ($hasDigitalObject) {
+            $normalizeTypes[] = 'digital_object';
+        }
+        foreach ($normalizeTypes as $resourceType) {
             array_unshift($params[$resourceType]['paths'], $params[$resourceType]['default']);
             $params[$resourceType]['paths'][] = $params[$resourceType]['short'];
             // Core paths.
@@ -788,6 +971,7 @@ class Module extends AbstractModule
                         'item_set' => 'Omeka\Controller\Site\ItemSet',
                         'item' => 'Omeka\Controller\Site\Item',
                         'media' => 'Omeka\Controller\Site\Media',
+                        'digital_object' => 'DigitalObject\Controller\Site\DigitalObject',
                     ],
                     'action' => 'show',
                 ],
@@ -806,6 +990,7 @@ class Module extends AbstractModule
                         'item_set' => 'Omeka\Controller\Admin\ItemSet',
                         'item' => 'Omeka\Controller\Admin\Item',
                         'media' => 'Omeka\Controller\Admin\Media',
+                        'digital_object' => 'DigitalObject\Controller\Admin\DigitalObject',
                     ],
                     'action' => 'show',
                 ],
@@ -824,6 +1009,7 @@ class Module extends AbstractModule
                         'item_set' => 'Omeka\Controller\Site\ItemSet',
                         'item' => 'Omeka\Controller\Site\Item',
                         'media' => 'Omeka\Controller\Site\Media',
+                        'digital_object' => 'DigitalObject\Controller\Site\DigitalObject',
                     ],
                     'action' => 'show',
                 ],
@@ -844,6 +1030,9 @@ class Module extends AbstractModule
             '{media_identifier}' => '(?P<media_identifier>' . $params['media']['pattern'] . ')',
             '{media_identifier_short}' => '(?P<media_identifier_short>' . $params['media']['pattern_short'] . ')',
             '{media_position}' => '(?P<media_position>\d+)',
+            '{digital_object_id}' => '(?P<digital_object_id>\d+)',
+            '{digital_object_identifier}' => '(?P<digital_object_identifier>' . $params['digital_object']['pattern'] . ')',
+            '{digital_object_identifier_short}' => '(?P<digital_object_identifier_short>' . $params['digital_object']['pattern_short'] . ')',
         ];
 
         $specs = [
@@ -860,6 +1049,9 @@ class Module extends AbstractModule
             '{media_identifier}' => '%media_identifier%',
             '{media_identifier_short}' => '%media_identifier_short%',
             '{media_position}' => '%media_position%',
+            '{digital_object_id}' => '%digital_object_id%',
+            '{digital_object_identifier}' => '%digital_object_identifier%',
+            '{digital_object_identifier_short}' => '%digital_object_identifier_short%',
         ];
 
         $trimSlash = function ($v) {
@@ -1027,6 +1219,50 @@ class Module extends AbstractModule
             return $resourceIdentifier;
         };
 
+        $checkPathDigitalObject = function (string $path) use ($messager): ?string {
+            $checks = [
+                '{digital_object_id}',
+                '{digital_object_identifier}',
+                '{digital_object_identifier_short}',
+            ];
+            $resourceIdentifier = array_filter($checks, function ($v) use ($path) {
+                return mb_strpos($path, $v) !== false;
+            });
+            if (count($resourceIdentifier) !== 1) {
+                $messager(new PsrMessage(
+                    'The path "{path}" for digital objects should contain one and only one digital object identifier.', // @translate
+                    ['path' => $path]
+                ));
+                return null;
+            }
+            $checks = [
+                '{site_slug}',
+                '{resource_id}',
+                '{resource_identifier}',
+                '{resource_identifier_short}',
+                '{item_set_id}',
+                '{item_set_identifier}',
+                '{item_set_identifier_short}',
+                '{item_id}',
+                '{item_identifier}',
+                '{item_identifier_short}',
+                '{media_id}',
+                '{media_identifier}',
+                '{media_identifier_short}',
+                '{media_position}',
+            ];
+            foreach ($checks as $check) {
+                if (mb_strpos($path, $check) !== false) {
+                    $messager(new PsrMessage(
+                        'The path "{path}" for digital objects should not contain identifier "{identifier}".', // @translate
+                        ['path' => $path, 'identifier' => $check]
+                    ));
+                    return null;
+                }
+            }
+            return reset($resourceIdentifier);
+        };
+
         $checkPatterns = function (string $path) use ($resourceTypes, $params, $messager): bool {
             foreach ($resourceTypes as $resourceType) {
                 if (mb_strpos($path, "{{$resourceType}_identifier}") !== false && !$params[$resourceType]['pattern']) {
@@ -1066,6 +1302,12 @@ class Module extends AbstractModule
                 || mb_strpos($path, '{media_position}') !== false
             ) {
                 $route .= '-media';
+            }
+            if (mb_strpos($path, '{digital_object_id}') !== false
+                || mb_strpos($path, '{digital_object_identifier}') !== false
+                || mb_strpos($path, '{digital_object_identifier_short}') !== false
+            ) {
+                $route .= '-digital-object';
             }
             return trim($route, '-');
         };
@@ -1110,6 +1352,13 @@ class Module extends AbstractModule
                 'name' => 'media',
             ],
         ];
+        if ($hasDigitalObject) {
+            $resourcesParams['digital_object'] = [
+                'check' => $checkPathDigitalObject,
+                'controller' => 'digital-object',
+                'name' => 'digital_objects',
+            ];
+        }
 
         $index = 0;
         $mapRoutes = [];

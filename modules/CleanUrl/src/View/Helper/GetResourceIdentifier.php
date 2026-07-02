@@ -61,11 +61,19 @@ class GetResourceIdentifier extends AbstractHelper
             \DoctrineProxies\__CG__\Omeka\Entity\Item::class => 'items',
             \DoctrineProxies\__CG__\Omeka\Entity\Media::class => 'media',
         ];
+        if (class_exists('DigitalObject\Module', false)) {
+            $resourceClassesToTypes[\DigitalObject\Api\Representation\DigitalObjectRepresentation::class] = 'digital_objects';
+            $resourceClassesToTypes[\DigitalObject\Entity\DigitalObject::class] = 'digital_objects';
+            $resourceClassesToTypes[\DoctrineProxies\__CG__\DigitalObject\Entity\DigitalObject::class] = 'digital_objects';
+        }
         $resourceClass = get_class($resource);
         if (!isset($resourceClassesToTypes[$resourceClass])) {
             return '';
         }
         $resourceType = $resourceClassesToTypes[$resourceClass];
+        if (empty($this->options[$resourceType]['property'])) {
+            return '';
+        }
 
         // Use a direct query in order to improve speed.
         // The resource type is already verified above, so the join on
@@ -92,7 +100,7 @@ class GetResourceIdentifier extends AbstractHelper
                 ->setParameter('prefix', addcslashes($prefix, '%_') . '%');
         }
 
-        $identifier = $this->connection->executeQuery($qb, $qb->getParameters())->fetchOne();
+        $identifier = $this->connection->executeQuery($qb->getSQL(), $qb->getParameters())->fetchOne();
 
         // Keep only the identifier without the configured prefix.
         if ($identifier) {

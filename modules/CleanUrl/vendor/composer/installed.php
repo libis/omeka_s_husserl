@@ -3,7 +3,7 @@
         'name' => 'daniel-km/omeka-s-module-clean-url',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => '5369d3fd62128061167366f6f17bf7eb91842db5',
+        'reference' => '7df10042b722049f2f48fac1b16c55748054be23',
         'type' => 'omeka-s-module',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -13,7 +13,7 @@
         'daniel-km/omeka-s-module-clean-url' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => '5369d3fd62128061167366f6f17bf7eb91842db5',
+            'reference' => '7df10042b722049f2f48fac1b16c55748054be23',
             'type' => 'omeka-s-module',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

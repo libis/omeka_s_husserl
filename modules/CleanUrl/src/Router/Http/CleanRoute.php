@@ -88,6 +88,13 @@ class CleanRoute implements RouteInterface
     protected $assembledParams = [];
 
     /**
+     * Flag to avoid infinite recursion during a reentrant match.
+     *
+     * @var bool
+     */
+    protected $matching = false;
+
+    /**
      * @param array $routes
      * @param array $routeAliases
      * @param \Omeka\Api\Manager $api
@@ -137,6 +144,25 @@ class CleanRoute implements RouteInterface
     }
 
     public function match(Request $request, $pathOffset = null)
+    {
+        // Resolving an identifier inside match() runs an api search whose
+        // listeners (for example AdvancedSearch) may call
+        // Status::isSiteRequest(), which re-triggers the whole routing while
+        // this match() has not returned yet. As the route match is not memoized
+        // until match() returns, this leads to an infinite recursion. Guard
+        // against reentrancy and let the nested match resolve to no route.
+        if ($this->matching) {
+            return null;
+        }
+        $this->matching = true;
+        try {
+            return $this->matchClean($request, $pathOffset);
+        } finally {
+            $this->matching = false;
+        }
+    }
+
+    protected function matchClean(Request $request, $pathOffset = null)
     {
         if (!method_exists($request, 'getUri')) {
             return null;
@@ -360,6 +386,7 @@ class CleanRoute implements RouteInterface
                 'item-set' => 'item-set',
                 'item' => 'item',
                 'media' => 'media',
+                'digital-object' => 'digital-object',
             ],
             'site/item-set' => [
                 'item-set' => 'item-set',
@@ -368,16 +395,19 @@ class CleanRoute implements RouteInterface
                 'item-set' => 'item-set-browse',
                 'item' => 'item-browse',
                 'media' => 'media-browse',
+                'digital-object' => 'digital-object-browse',
             ],
             'admin/id' => [
                 'item-set' => 'item-set',
                 'item' => 'item',
                 'media' => 'media',
+                'digital-object' => 'digital-object',
             ],
             'admin/default' => [
                 'item-set' => 'item-set-browse',
                 'item' => 'item-browse',
                 'media' => 'media-browse',
+                'digital-object' => 'digital-object-browse',
             ],
         ];
         $mapRouteName = $map[$routeName][$controllerName] ?? '';
@@ -436,6 +466,12 @@ class CleanRoute implements RouteInterface
                     'media_identifier' => null,
                     'media_identifier_short' => null,
                     'media_position' => null,
+                ],
+                'digital_objects' => [
+                    'digital_object_resource' => null,
+                    'digital_object_id' => null,
+                    'digital_object_identifier' => null,
+                    'digital_object_identifier_short' => null,
                 ],
             ];
             if (!isset($map[$resourceType])) {
@@ -573,6 +609,18 @@ class CleanRoute implements RouteInterface
                     $result[$part] = $this->api->read('media', ['id' => $resource->id()], [], ['initialize' => false, 'responseContent' => 'resource'])->getContent()
                         ->getPosition();
                     break;
+                case 'digital_object_id':
+                    if ($resourceType === 'digital_objects') {
+                        $result[$part] = $resource->id();
+                    }
+                    break;
+                case 'digital_object_identifier':
+                case 'digital_object_identifier_short':
+                    $skipPrefix = strpos($part, '_short') !== false;
+                    if ($resourceType === 'digital_objects') {
+                        $result[$part] = $this->getResourceIdentifier->__invoke($resource, false, $skipPrefix);
+                    }
+                    break;
                 default:
                     break;
             }
@@ -586,10 +634,10 @@ class CleanRoute implements RouteInterface
 
     protected function getResourceIdFromParams(array $params, array $data): ?int
     {
-        if (in_array($data['resource_identifier'], ['resource_id', 'item_set_id', 'item_id', 'media_id'])) {
+        if (in_array($data['resource_identifier'], ['resource_id', 'item_set_id', 'item_id', 'media_id', 'digital_object_id'])) {
             try {
                 return (int) $this->api->read($data['resource_type'], ['id' => $params['resource_identifier']], [], ['initialize' => false, 'finalize' => false, 'responseContent' => 'resource'])->getContent()->getId();
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 return null;
             }
         } elseif ($data['resource_identifier'] === 'media_position') {
@@ -625,6 +673,10 @@ class CleanRoute implements RouteInterface
                     'resource' => 'media',
                     'type' => 'id',
                 ],
+                'digital_object_id' => [
+                    'resource' => 'digital_objects',
+                    'type' => 'id',
+                ],
 
                 'resource_identifier' => [
                     'resource' => 'resources',
@@ -642,6 +694,10 @@ class CleanRoute implements RouteInterface
                     'resource' => 'media',
                     'type' => 'identifier',
                 ],
+                'digital_object_identifier' => [
+                    'resource' => 'digital_objects',
+                    'type' => 'identifier',
+                ],
 
                 'resource_identifier_short' => [
                     'resource' => 'resources',
@@ -657,6 +713,10 @@ class CleanRoute implements RouteInterface
                 ],
                 'media_identifier_short' => [
                     'resource' => 'media',
+                    'type' => 'identifier_short',
+                ],
+                'digital_object_identifier_short' => [
+                    'resource' => 'digital_objects',
                     'type' => 'identifier_short',
                 ],
 
@@ -681,6 +741,10 @@ class CleanRoute implements RouteInterface
                     'resource' => 'media',
                     'type' => 'resource',
                 ],
+                'digital_object_resource' => [
+                    'resource' => 'digital_objects',
+                    'type' => 'resource',
+                ],
             ];
         }
 
@@ -700,7 +764,7 @@ class CleanRoute implements RouteInterface
             case 'id':
                 try {
                     $resource = $this->api->read($resourceType, ['id' => $resourceIdentifier], [], ['initialize' => false])->getContent();
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
                     return null;
                 }
                 break;

@@ -97,6 +97,9 @@ class GetIdentifiersFromResourcesOfType extends AbstractHelper
             return $isSingle ? null : [];
         }
         $resourceName = $this->convertResourceClassToResourceName($resourceClass);
+        if (empty($this->options[$resourceName]['property'])) {
+            return $isSingle ? null : [];
+        }
 
         // Get the list of identifiers.
         $qb = $this->connection->createQueryBuilder()
@@ -182,7 +185,7 @@ class GetIdentifiersFromResourcesOfType extends AbstractHelper
                 ->setParameter('resource_ids', array_values($resources), Connection::PARAM_INT_ARRAY);
         }
 
-        $result = $this->connection->executeQuery($qb, $qb->getParameters(), $qb->getParameterTypes())->fetchAllKeyValue();
+        $result = $this->connection->executeQuery($qb->getSQL(), $qb->getParameters(), $qb->getParameterTypes())->fetchAllKeyValue();
 
         if ($tempTable) {
             $this->connection->executeStatement('DROP TABLE IF EXISTS `temp_resources`');

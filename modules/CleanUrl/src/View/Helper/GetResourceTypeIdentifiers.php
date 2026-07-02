@@ -49,6 +49,9 @@ class GetResourceTypeIdentifiers extends AbstractHelper
         }
 
         $resourceName = $this->convertResourceClassToResourceName($resourceClass);
+        if (empty($this->options[$resourceName]['property'])) {
+            return [];
+        }
 
         // Use a direct query in order to improve speed.
         $qb = $this->connection->createQueryBuilder()
@@ -89,7 +92,7 @@ class GetResourceTypeIdentifiers extends AbstractHelper
                 );
         }
 
-        $result = $this->connection->executeQuery($qb, $qb->getParameters())->fetchFirstColumn();
+        $result = $this->connection->executeQuery($qb->getSQL(), $qb->getParameters())->fetchFirstColumn();
 
         if ($encode) {
             $keepSlash = $this->options[$resourceName]['keep_slash'];

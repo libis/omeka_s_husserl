@@ -199,6 +199,21 @@ return [
                 'case_sensitive' => false,
             ],
 
+            'cleanurl_digital_object' => [
+                'default' => 'digital-object/{digital_object_identifier}',
+                'short' => '',
+                'paths' => [],
+                'pattern' => '[a-zA-Z0-9][a-zA-Z0-9_-]*',
+                'pattern_short' => '',
+                'property' => 10,
+                'prefix' => '',
+                'prefix_part_of' => false,
+                'keep_slash' => false,
+                'case_sensitive' => false,
+            ],
+
+            'cleanurl_canonical' => false,
+
             'cleanurl_admin_use' => false,
             'cleanurl_admin_reserved' => [],
 

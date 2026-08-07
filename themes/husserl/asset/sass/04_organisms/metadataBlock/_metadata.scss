@@ -45,6 +45,10 @@
     }
 }
 
+.manuscript-page-card {
+    cursor: pointer;
+}
+
 @media screen and (min-width: 1024px) {
     .metadata-show-block {
         .item-metadata-list {

@@ -18,27 +18,31 @@
                 cursor: pointer;
 
                 .browse-item-link {
-                    .arrow-after {
+                    .after-icon {
                         content: "";
                         position: absolute;
-                        background: url(/husserl/themes/husserl/asset/img/arrow.svg);
+                        background: url(/husserl/themes/husserl/asset/img/plus.svg);
+                        background-repeat: no-repeat;
+                        background-size: 21px 21px;
+                        background-position: center;
                         right: 0px;
-                        top: 7px;
+                        top: 2px;
                         width: 21px;
-                        height: 12px;
+                        height: 21px;
                         display: block;
                     }
                 }
-                .browse-item-link.close .arrow-after {
-                    transform: rotate(180deg);
-                }
                 
-                .browse-item-link.open .arrow-after {
-                    top: 5px;
-                    transform: rotate(0deg);
+                .browse-item-link.open {
+                    
+                    .after-icon {
+                        top: 5px;
+                        height: 5px;
+                        background: url(/husserl/themes/husserl/asset/img/min.svg);
+                    }
                 }
     
-                .browse-item-link.page-item .arrow-after {
+                .browse-item-link.page-item .after-icon {
                     display: none;
                 }
             }

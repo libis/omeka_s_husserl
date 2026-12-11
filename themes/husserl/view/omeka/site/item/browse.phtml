@@ -115,13 +115,13 @@ function renderTree($rootId, $resPathId, $site, $context, $options = [], $level 
     return;
   }
 
-  // Verzamel children
+  // get childs
   $childResources = [];
   foreach ($children["isPartOf"] as $child) {
     $childResources[] = $child['val']->resource();
   }
 
-  // Sorteer
+  // Sort
   usort($childResources, function ($a, $b) {
     return strnatcmp(
       $a->value("schema:identifier") ?? '',
@@ -149,7 +149,7 @@ function renderTree($rootId, $resPathId, $site, $context, $options = [], $level 
       <li class="browse-items__browse-item browse-item big-body-text">
         <p class="browse-item-link <?= ($isOpen ? 'open' : 'close') ?> <?= $typeClass ?>" data-link="<?= $url ?>" onclick="saveBrowseData(event)">
           <?= $identifier ?>
-          <span class="arrow-after"></span>
+          <span class="after-icon"></span>
         </p>
 
         <?php if ($isOpen) {
@@ -169,7 +169,7 @@ function renderTree($rootId, $resPathId, $site, $context, $options = [], $level 
         <li class="breadcrumb-listt_breadcrumb-item breadcrumb-item body-text"><a href="<?= $site->url();?>/search">Archive</a></li>
         <?php foreach($resPathId as $item): ?>
           <?php if($item['altId'] == "husserl-nachlass"):?>
-            <li class="breadcrumb-listt_breadcrumb-item breadcrumb-item body-text"><a href="<?= $site->url();?>item/browse?requestedItem=<?= $item['altId'] ?>">manuscripten</a></li>
+            <li class="breadcrumb-listt_breadcrumb-item breadcrumb-item body-text"><a href="<?= $site->url();?>item/browse?requestedItem=<?= $item['altId'] ?>">Manuscripten</a></li>
           <?php else: ?>
             <?php $element = searchElement($item['id'], $this);?>
             <li class="breadcrumb-listt_breadcrumb-item breadcrumb-item body-text"><a href="<?= $site->url();?>item/browse?requestedItem=<?= $item['altId']?>"><?= $element->value("schema:identifier")?></a></li>
@@ -179,8 +179,8 @@ function renderTree($rootId, $resPathId, $site, $context, $options = [], $level 
     </div>
     <div class="browse-top-section__page-information page-information">
       <h1 class="page-information__page-title page-title h1">Husserl Nachlass</h1>
-      <p class="page-information__page-information-text page-information-text body-text">“Search and explore Husserl’s Nachlass by browsing or filtering through archival folders and manuscript pages.
-Find links to related publications and available transcriptions to support your research.”</p>
+      <p class="page-information__page-information-text page-information-text body-text">“Search and explore Husserl's Nachlass by browsing or filtering through archival folders and manuscript pages.
+      Find links to related publications and available transcriptions to support your research.”</p>
     </div>
   </div>
   <div class="browse-page__browse-result-section browse-result-section result-wrapper">
@@ -235,7 +235,7 @@ Find links to related publications and available transcriptions to support your 
                 data-link="<?= $link ?>"
                 onclick="saveBrowseData(event)">
                   <?= $tree['label'] ?>
-                  <span class="arrow-after"></span>
+                  <span class="after-icon"></span>
               </p>
 
               <?php if ($isActiveRoot): ?>

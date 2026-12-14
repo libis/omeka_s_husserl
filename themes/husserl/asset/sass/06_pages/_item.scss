@@ -63,6 +63,7 @@
                 display: flex;
                 flex-direction: column;
                 gap: 20px;
+                scroll-margin-top: 300px;
 
                 .transcription-person {
                     display: flex;
@@ -164,6 +165,7 @@
                 }
                 .item-transcription-section {
                     margin-bottom: 80px;
+                    scroll-margin-top: 200px;
 
                     .transcription-text {
                         sup {

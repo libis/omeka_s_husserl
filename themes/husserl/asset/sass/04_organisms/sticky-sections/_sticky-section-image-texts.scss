@@ -13,11 +13,16 @@
 
         .info-wrapper-image {
             width: 100%;
-            height: 550px;
+            height: 100%;
             background-color: var(--third-bg-color);
 
-            img {
-                object-fit: cover;
+            &__viewport {
+                width: 100%;
+                height: 100%;
+
+                img {
+                    object-fit: cover;
+                }
             }
         }
 
@@ -70,13 +75,83 @@
         .sticky-info-wrapper {
             flex-direction: row;
             justify-content: space-between; 
+            gap: 60px;
+
+            .info-wrapper-image {
+                width: calc(50% - 30px);
+                height: calc(100vh - 150px);
+                position: sticky;
+                top: 110px;
+                overflow: hidden;
+
+                &__viewport {
+                    width: 100%;
+                    height: 100%;
+                    overflow: hidden;
+                    position: relative;
+
+                    img {
+                        width: 100%;
+                        height: 100%;
+                        object-fit: cover;
+
+                        transform-origin: center center;
+                        transform: translate(0px, 0px) scale(1);
+
+                        user-select: none;
+                        -webkit-user-drag: none;
+
+                        transition: transform 0.2s ease;
+                    }
+                }
+                &.is-zoom-active {
+                    .info-wrapper-image__viewport {
+                        cursor: grab;
+                        touch-action: none;
+                    }
+
+                    &.is-dragging {
+                        .info-wrapper-image__viewport {
+                            cursor: grabbing;
+                        }
+
+                        img {
+                            transition: none;
+                        }
+                    }
+                }
+            }
+
+            .sticky-scrollable-content {
+                width: calc(50% - 30px);
+            }
+        }
+    }
+}
+
+//big tablet
+@media screen and (min-width: 1024px) and (orientation: portrait) {
+    .sticky-section-wrapper {
+        .sticky-info-wrapper {
+            .info-wrapper-image {
+                &__viewport {
+                    img {
+                        object-fit: contain;
+                    }
+                }
+            }
+        }
+    }
+}
+
+//desktop
+@media screen and (min-width: 1400px){
+    .sticky-section-wrapper {
+        .sticky-info-wrapper {
             gap: 120px;
 
             .info-wrapper-image {
                 width: calc(40% - 60px);
-                height: calc(100vh - 150px);
-                position: sticky;
-                top: 110px;
             }
 
             .sticky-scrollable-content {

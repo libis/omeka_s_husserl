@@ -92,9 +92,46 @@ $this->htmlElement('body')->appendAttribute('class', 'page');
                   $altText = $media[0]->altText();
                   $mediaurl = str_replace('http:', '', $media[0]->thumbnailUrl('large'));
                 ?>
-                <img src="<?php echo $mediaurl?>" alt="<?php echo empty($altText) ? 'ManuscriptPage of item' : strip_tags($altText) ?>" />
+                <div class="info-wrapper-image__viewport">
+                  <img src="<?php echo $mediaurl?>" alt="<?php echo empty($altText) ? 'ManuscriptPage of item' : strip_tags($altText) ?>" />
+                </div>
                 <div class="info-wrapper-image__zoom-controls-section zoom-controls-section">
-                  
+                  <div class="zoom-controls-section__zoom-in-btn zoom-in-btn zoom-control">
+                    <svg width="34" height="36" viewBox="0 0 34 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <mask id="stroke0_1624_5438" fill="white">
+                        <path d="M25.949 14.2553C25.442 21.121 19.4276 26.2786 12.5154 25.775C5.60326 25.2713 0.410876 19.2973 0.917896 12.4315C1.42492 5.56579 7.43934 0.408262 14.3515 0.911879C21.2637 1.4155 26.456 7.38955 25.949 14.2553Z"/>
+                      </mask>
+                      <path d="M25.949 14.2553L22.9569 14.0373C22.5733 19.2319 18.0149 23.1677 12.7364 22.7831L12.5154 25.775L12.2945 28.7668C20.8403 29.3895 28.3107 23.0102 28.9411 14.4733L25.949 14.2553ZM12.5154 25.775L12.7364 22.7831C7.45785 22.3985 3.52635 17.8442 3.90996 12.6495L0.917896 12.4315L-2.07417 12.2135C-2.7046 20.7504 3.74868 28.1442 12.2945 28.7668L12.5154 25.775ZM0.917896 12.4315L3.90996 12.6495C4.29358 7.45491 8.85205 3.51914 14.1306 3.90373L14.3515 0.911879L14.5724 -2.07997C6.02664 -2.70262 -1.44374 3.67667 -2.07417 12.2135L0.917896 12.4315ZM14.3515 0.911879L14.1306 3.90373C19.4091 4.28832 23.3406 8.84267 22.9569 14.0373L25.949 14.2553L28.9411 14.4733C29.5715 5.93643 23.1182 -1.45733 14.5724 -2.07997L14.3515 0.911879Z" fill="#202020" mask="url(#stroke0_1624_5438)"/>
+                      <path d="M22.453 22.1421C21.8725 21.5511 20.9196 21.5395 20.3247 22.1161C19.7299 22.6927 19.7183 23.6392 20.2989 24.2301L21.376 23.1861L22.453 22.1421ZM30.9232 35.044C31.5038 35.635 32.4566 35.6466 33.0515 35.07C33.6463 34.4934 33.6579 33.547 33.0773 32.956L32.0002 34L30.9232 35.044ZM21.376 23.1861L20.2989 24.2301L30.9232 35.044L32.0002 34L33.0773 32.956L22.453 22.1421L21.376 23.1861Z" fill="#202020"/>
+                      <path d="M14.1386 8.86956C14.1386 8.46073 13.806 8.13043 13.3944 8.13043C12.9828 8.13043 12.6503 8.46073 12.6503 8.86956V12.5652H8.92967C8.51808 12.5652 8.18555 12.8955 8.18555 13.3043C8.18555 13.7132 8.51808 14.0435 8.92967 14.0435H12.6503V17.7391C12.6503 18.148 12.9828 18.4783 13.3944 18.4783C13.806 18.4783 14.1386 18.148 14.1386 17.7391V14.0435H17.8592C18.2708 14.0435 18.6033 13.7132 18.6033 13.3043C18.6033 12.8955 18.2708 12.5652 17.8592 12.5652H14.1386V8.86956Z" fill="#202020" stroke="#202020"/>
+                    </svg>
+                  </div>
+                  <div class="zoom-controls-section__zoom-out-btn zoom-out-btn zoom-control">
+                    <svg width="23" height="24" viewBox="0 0 23 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <mask id="stroke0_1749_5937" fill="white">
+                        <path d="M17.4359 9.64329C17.0952 14.2878 13.054 17.7767 8.4095 17.436C3.76502 17.0953 0.276102 13.054 0.616784 8.40957C0.957465 3.76509 4.99874 0.276177 9.64321 0.616859C14.2877 0.957541 17.7766 4.99881 17.4359 9.64329Z"/>
+                      </mask>
+                      <path d="M17.4359 9.64329C17.0952 14.2878 13.054 17.7767 8.4095 17.436C3.76502 17.0953 0.276102 13.054 0.616784 8.40957C0.957465 3.76509 4.99874 0.276177 9.64321 0.616859C14.2877 0.957541 17.7766 4.99881 17.4359 9.64329Z" stroke-width="4" stroke="#202020" mask="url(#stroke0_1749_5937)"/>
+                      <path d="M14.363 15.6847L21.5018 23" stroke-width="2" stroke-linecap="round" stroke="#202020"/>
+                      <line x1="5.75" y1="9.25" x2="12.25" y2="9.25" stroke-width="1.5" stroke-linecap="round" stroke="#202020"/>
+                    </svg>
+                  </div>
+                  <div class="zoom-controls-section__zoom-open-btn zoom-open-btn zoom-control">
+                    <svg width="34" height="36" viewBox="0 0 34 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <mask id="stroke0_1624_5439" fill="white">
+                        <path d="M25.949 14.2553C25.442 21.121 19.4276 26.2786 12.5154 25.775C5.60326 25.2713 0.410876 19.2973 0.917896 12.4315C1.42492 5.56579 7.43934 0.408262 14.3515 0.911879C21.2637 1.4155 26.456 7.38955 25.949 14.2553Z"/>
+                      </mask>
+                      <path d="M25.949 14.2553L22.9569 14.0373C22.5733 19.2319 18.0149 23.1677 12.7364 22.7831L12.5154 25.775L12.2945 28.7668C20.8403 29.3895 28.3107 23.0102 28.9411 14.4733L25.949 14.2553ZM12.5154 25.775L12.7364 22.7831C7.45785 22.3985 3.52635 17.8442 3.90996 12.6495L0.917896 12.4315L-2.07417 12.2135C-2.7046 20.7504 3.74868 28.1442 12.2945 28.7668L12.5154 25.775ZM0.917896 12.4315L3.90996 12.6495C4.29358 7.45491 8.85205 3.51914 14.1306 3.90373L14.3515 0.911879L14.5724 -2.07997C6.02664 -2.70262 -1.44374 3.67667 -2.07417 12.2135L0.917896 12.4315ZM14.3515 0.911879L14.1306 3.90373C19.4091 4.28832 23.3406 8.84267 22.9569 14.0373L25.949 14.2553L28.9411 14.4733C29.5715 5.93643 23.1182 -1.45733 14.5724 -2.07997L14.3515 0.911879Z" fill="#202020" mask="url(#stroke0_1624_5439)"/>
+                      <path d="M22.453 22.1421C21.8725 21.5511 20.9196 21.5395 20.3247 22.1161C19.7299 22.6927 19.7183 23.6392 20.2989 24.2301L21.376 23.1861L22.453 22.1421ZM30.9232 35.044C31.5038 35.635 32.4566 35.6466 33.0515 35.07C33.6463 34.4934 33.6579 33.547 33.0773 32.956L32.0002 34L30.9232 35.044ZM21.376 23.1861L20.2989 24.2301L30.9232 35.044L32.0002 34L33.0773 32.956L22.453 22.1421L21.376 23.1861Z" fill="#202020"/>
+                      <path d="M14.1386 8.86956C14.1386 8.46073 13.806 8.13043 13.3944 8.13043C12.9828 8.13043 12.6503 8.46073 12.6503 8.86956V12.5652H8.92967C8.51808 12.5652 8.18555 12.8955 8.18555 13.3043C8.18555 13.7132 8.51808 14.0435 8.92967 14.0435H12.6503V17.7391C12.6503 18.148 12.9828 18.4783 13.3944 18.4783C13.806 18.4783 14.1386 18.148 14.1386 17.7391V14.0435H17.8592C18.2708 14.0435 18.6033 13.7132 18.6033 13.3043C18.6033 12.8955 18.2708 12.5652 17.8592 12.5652H14.1386V8.86956Z" fill="#202020" stroke="#202020"/>
+                    </svg>
+                  </div>
+                  <div class="zoom-controls-section__zoom-close-btn zoom-close-btn zoom-control">
+                    <svg width="24" height="23" viewBox="0 0 24 23" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M2.56934 2L21.9996 21" stroke="#202020" stroke-width="2.5" stroke-linecap="round"/>
+                      <path d="M2 20.9974L21.6073 2.17217" stroke="#202020" stroke-width="2.5" stroke-linecap="round"/>
+                    </svg>
+                  </div>
                 </div>
               </div>
             <?php endif; ?>
@@ -171,7 +208,7 @@ $this->htmlElement('body')->appendAttribute('class', 'page');
                       
                       $full = in_array($key, ['schema:name', 'schema:description', 'schema:significantLinks']);
                     ?>
-                    <?php if (in_array($key, ['transcription', 'publications', 'schema:transcript', 'schema:contentUrl', 'schema:category', 'schema:isPartOf', 'schema:alternateName', 'schema:hasPart', 'schema:workExample', 'schema:digitalSourceType', ])) continue; ?>
+                    <?php if (in_array($key, ['transcription', 'publications', 'schema:transcript', 'schema:contentUrl', 'schema:category', 'schema:isPartOf', 'schema:alternateName', 'schema:hasPart', 'schema:workExample', 'schema:digitalSourceType', 'schema:publication' ])) continue; ?>
                     <?php if($item->resourceTemplate()->label() == "Manuscript page" && $key == "schema:name") continue; ?>
                     <div class="item-metadata-section__item-metadata-item item-metadata-item metadata-item <?= $full ? 'full' : '' ?>">
                       <h5 class="item-metadata-item__metadata-item-title metadata-item-title h5">
@@ -230,7 +267,7 @@ $this->htmlElement('body')->appendAttribute('class', 'page');
                 <?php endif; ?>
               </div>
               <?php if($item->resourceTemplate()->label() == "Manuscript page" && $item->value('schema:transcript') != null ): ?>
-                <div class="item-top-information-scrollable-content__item-transcription-section item-transcription-section">
+                <div id="transcript" class="item-top-information-scrollable-content__item-transcription-section item-transcription-section">
                   <h2 class="item-transcription-section__transcription-section-title transcription-section-title h2">Transcription</h2>
                   <div class="item-transcription-section__transcription-person transcription-person">
                     <div class="transcription-person__person-icon person-icon">
@@ -255,11 +292,12 @@ $this->htmlElement('body')->appendAttribute('class', 'page');
                   </div>
                 </div>
               <?php elseif($item->resourceTemplate()->label() == "Manuscript page" && $item->value('schema:transcript') == null): ?>
-                <div class="item-top-information-scrollable-content__item-transcription-section item-transcription-section">
+                <div id="transcript" class="item-top-information-scrollable-content__item-transcription-section item-transcription-section">
                   <h2 class="item-transcription-section__transcription-section-title transcription-section-title h2">Transcription</h2>
                   <div class="item-transcription-section__transcription-text transcription-text body-text">                  
                     The transcription is not yet available, please <a href="mailto:digitalhusserl@kuleuven.be" class="underlined-link">contact us</a>
                   </div>
+              </div>
               <?php endif; ?>
             </div>
           </div>

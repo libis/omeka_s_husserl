@@ -1,0 +1,23 @@
+.collaborator-type-item {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 120px;
+
+  .collaborator-name-section {
+    display: flex;
+    flex-direction: row;
+    gap: 10px;
+    align-items: center;
+
+    .metadata-arrow {
+      width: 14px;
+      height: 12px;
+
+      img {
+          object-fit: 100%;
+      }
+    }
+  }
+}

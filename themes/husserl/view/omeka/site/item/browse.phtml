@@ -6,6 +6,12 @@
         'altId' => 'husserl-nachlass',
         'filterText' => 'Gesamtbestand der Manuskriptgruppen A-Y',
         'folderTemplate' => 'Archival folder'
+    ],
+    [
+        'label' => 'Publications',
+        'altId' => 'publications-root',
+        'filterText' => 'Publications root',
+        'folderTemplate' => 'Publications'
     ]
   ];
 ?>
@@ -73,7 +79,6 @@ if (isset($_GET['requestedItem'])) {
   $resId = $requestedRes->value('schema:alternateName');
   $resInternalId = $requestedRes->id();
 
-
   //array for the pad to the top structure
   $resPathId = [
     [
@@ -140,7 +145,7 @@ function renderTree($rootId, $resPathId, $site, $context, $options = [], $level 
 
       $isOpen = (isset($resPathId[$level + 1]) && $childId == $resPathId[$level + 1]['id']);
 
-      $typeClass = ($template === ($options['folderTemplate'] ?? 'Archival folder'))
+      $typeClass = in_array($template, [$options['folderTemplate'] ?? 'Archival folder', 'Husserliana Publication'], true)
         ? 'folder'
         : 'page-item';
 
@@ -170,6 +175,8 @@ function renderTree($rootId, $resPathId, $site, $context, $options = [], $level 
         <?php foreach($resPathId as $item): ?>
           <?php if($item['altId'] == "husserl-nachlass"):?>
             <li class="breadcrumb-listt_breadcrumb-item breadcrumb-item body-text"><a href="<?= $site->url();?>item/browse?requestedItem=<?= $item['altId'] ?>">Manuscripten</a></li>
+          <?php elseif($item['altId'] == "publications-root"):?>
+            <li class="breadcrumb-listt_breadcrumb-item breadcrumb-item body-text"><a href="<?= $site->url();?>item/browse?requestedItem=<?= $item['altId'] ?>">Publications</a></li>
           <?php else: ?>
             <?php $element = searchElement($item['id'], $this);?>
             <li class="breadcrumb-listt_breadcrumb-item breadcrumb-item body-text"><a href="<?= $site->url();?>item/browse?requestedItem=<?= $item['altId']?>"><?= $element->value("schema:identifier")?></a></li>
@@ -251,9 +258,18 @@ function renderTree($rootId, $resPathId, $site, $context, $options = [], $level 
         <?php
           $id = $requestedRes->id();
           $children = getSubjectValues($id, $this);
-          if($children != null) {
-            if($children['isPartOf'][0]['val']->resource()->resourceTemplate()->label() == "Manuscript page") {
-              $childIsPage = true;
+          $childIsPage = false;
+
+          if (!empty($children['isPartOf']) && isset($children['isPartOf'][0]['val'])) {
+            $value = $children['isPartOf'][0]['val'];
+            $resource = $value->resource();
+
+            if ($resource !== null) {
+              $template = $resource->resourceTemplate();
+
+              if ($template !== null && $template->label() === 'Manuscript page') {
+                $childIsPage = true;
+              }
             }
           }
           $resourceUrl = isset($site) ? $requestedRes->siteUrl($site->slug()) : $requestedRes->adminUrl();

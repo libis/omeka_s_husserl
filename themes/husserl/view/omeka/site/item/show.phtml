@@ -72,6 +72,8 @@ $this->htmlElement('body')->appendAttribute('class', 'page');
       <?php foreach($resPathId as $pathItem): ?>
         <?php if($pathItem['altId'] == "husserl-nachlass"):?>
           <li class="breadcrumb-listt_breadcrumb-item breadcrumb-item body-text"><a href="<?= $site->url();?>/item/browse?requestedItem=<?= $pathItem['altId'] ?>">Manuscripten</a></li>
+        <?php elseif($pathItem['altId'] == "publications-root"):?>
+            <li class="breadcrumb-listt_breadcrumb-item breadcrumb-item body-text"><a href="<?= $site->url();?>item/browse?requestedItem=<?= $pathItem['altId'] ?>">Publications</a></li>
         <?php else: ?>
           <?php $element = searchElement($pathItem['id'], $this);?>
           <li class="breadcrumb-listt_breadcrumb-item breadcrumb-item body-text"><a href="<?= $site->url();?>/item/browse?requestedItem=<?= $pathItem['altId']?>"><?= $element->value("schema:identifier")?></a></li>
@@ -416,6 +418,202 @@ $this->htmlElement('body')->appendAttribute('class', 'page');
           </div>
         </div>
       <?php endif;  */?>
+    </div>
+  <?php elseif($item->resourceTemplate()->label() == "Husserliana Publication"): ?>
+    <div class="item-page__item-information item-information">
+      <div class="item-information__item-top-information item-top-information">
+        <div class="item-top-information__item-title-picture-section item-title-picture-section">
+          <div class="item-title-picture-section__item-pub-image-section item-pub-image-section">
+            <?php if(count($media) === 0): ?>
+              <div class="item-pub-image-section__item-pub-no-image item-pub-no-image">
+                <svg width="16" height="14" viewBox="0 0 16 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M2 1.5C1.725 1.5 1.5 1.725 1.5 2V12C1.5 12.275 1.725 12.5 2 12.5H14C14.275 12.5 14.5 12.275 14.5 12V2C14.5 1.725 14.275 1.5 14 1.5H2ZM0 2C0 0.896875 0.896875 0 2 0L14 0C15.1031 0 16 0.896875 16 2V12C16 13.1031 15.1031 14 14 14H2C0.896875 14 0 13.1031 0 12V2ZM5 3C5.26522 3 5.51957 3.10536 5.70711 3.29289C5.89464 3.48043 6 3.73478 6 4C6 4.26522 5.89464 4.51957 5.70711 4.70711C5.51957 4.89464 5.26522 5 5 5C4.73478 5 4.48043 4.89464 4.29289 4.70711C4.10536 4.51957 4 4.26522 4 4C4 3.73478 4.10536 3.48043 4.29289 3.29289C4.48043 3.10536 4.73478 3 5 3ZM9.25 5.25C9.51562 5.25 9.7625 5.39062 9.89688 5.61875L12.3969 9.86875C12.5344 10.1 12.5344 10.3875 12.4 10.6219C12.2656 10.8562 12.0188 11 11.75 11H4.25C3.97187 11 3.7125 10.8438 3.58437 10.5969C3.45625 10.35 3.475 10.05 3.63438 9.82187L5.38438 7.32187C5.525 7.12187 5.75313 7.00313 6 7.00313C6.24687 7.00313 6.475 7.12187 6.61562 7.32187L7.15312 8.09062L8.60625 5.62187C8.74062 5.39375 8.9875 5.25313 9.25313 5.25313L9.25 5.25Z" fill="#00407A"/>
+                </svg>
+              </div>
+            <?php else: ?>
+              <?php
+                $altText = $media[0]->altText();
+                $mediaurl = str_replace('http:', '', $media[0]->thumbnailUrl('large'));
+              ?>
+              <img src="<?php echo $mediaurl?>" alt="<?php echo empty($altText) ? 'ManuscriptPage of item' : strip_tags($altText) ?>" />
+            <?php endif; ?>
+          </div>
+          <div class="item-title-picture-section__item-pub-title-section item-pub-title-section">
+            <h1 class="item-pub-title-section__item-pub-title item-pub-title h1">
+              <?php
+                $title = $item->value("schema:name");
+                echo mb_strlen($title) > 100
+                  ? mb_substr($title, 0, 100) . ' ...'
+                  : $title;
+                ?>
+            </h1>
+            <button class="item-pub-title-section__citation-btn citation-btn h6" data-citation-text="<?= $item->value("schema:author");?> (<?= $item->value("schema:datePublished");?>). <?= $item->value("schema:name");?> <?= $item->value("schema:locationCreated") ?>">
+              <svg width="18" height="14" viewBox="0 0 18 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12.9084 1.96934C12.3976 1.96934 11.9022 2.10781 11.4683 2.36013C10.9821 1.86779 10.416 1.45546 9.7913 1.14468C10.659 0.406176 11.7637 0 12.9084 0C15.567 0 17.724 2.15396 17.724 4.81565C17.724 6.09264 17.2163 7.31732 16.3147 8.21891L14.1269 10.4067C13.2253 11.3083 12.0007 11.816 10.7237 11.816C8.06506 11.816 5.90801 9.66207 5.90801 7.00038C5.90801 6.95423 5.90802 6.90807 5.91109 6.86191C5.92648 6.31727 6.37881 5.88955 6.92345 5.90494C7.4681 5.92032 7.89582 6.37266 7.88043 6.9173C7.88043 6.94499 7.88043 6.97269 7.88043 6.9973C7.88043 8.5697 9.15435 9.84361 10.7267 9.84361C11.4806 9.84361 12.2037 9.54514 12.7392 9.00972L14.927 6.82191C15.4593 6.28957 15.7609 5.56338 15.7609 4.80949C15.7609 3.2371 14.4869 1.96318 12.9146 1.96318L12.9084 1.96934ZM8.46815 4.34793C8.40969 4.32331 8.35123 4.28946 8.29891 4.25254C7.9112 4.05253 7.4681 3.93868 7.00346 3.93868C6.24957 3.93868 5.52646 4.23715 4.99104 4.77257L2.80323 6.96038C2.27089 7.49272 1.96934 8.21891 1.96934 8.9728C1.96934 10.5452 3.24325 11.8191 4.81565 11.8191C5.32337 11.8191 5.81878 11.6837 6.25265 11.4314C6.73883 11.9237 7.30501 12.3361 7.93274 12.6468C7.065 13.3823 5.9634 13.7915 4.81565 13.7915C2.15704 13.7915 0 11.6376 0 8.97587C0 7.69888 0.50772 6.4742 1.40931 5.57261L3.59712 3.3848C4.49871 2.48321 5.72339 1.97549 7.00038 1.97549C9.66514 1.97549 11.816 4.14792 11.816 6.80345C11.816 6.84345 11.816 6.88345 11.816 6.92345C11.8037 7.4681 11.3514 7.89582 10.8067 7.88351C10.2621 7.8712 9.83438 7.41887 9.84669 6.87422C9.84669 6.8496 9.84669 6.82807 9.84669 6.80345C9.84669 5.76647 9.29282 4.85565 8.46815 4.35408V4.34793Z" fill="#00407A"/>
+              </svg>
+              Citate this publication
+            </button>
+          </div>
+        </div>
+        <div class="item-top-information__item-main-info-row item-main-info-row">
+          <div class="item-main-info-row__item-main-info-section item-main-info-section">
+          <?php $template = $item->resourceTemplate(); ?>
+            <?php if($template): ?>
+              <?php 
+                $itemValues = $item->values();                                     
+
+                $propertiesByTerm = [];
+                foreach ($template->resourceTemplateProperties() as $temp) {
+                  $propertiesByTerm[$temp->property()->term()] = $temp;
+                }
+              ?>
+              <?php foreach ($template->resourceTemplateProperties() as $templateProperty): ?>
+                <?php
+                  $property = $templateProperty->property();
+                  $key = $property->term();
+
+                  // check if value is empty but needed to be shown in the front-end ==> not available
+                  if (!isset($itemValues[$key]) && in_array($key, ["schema:identifier", "schema:locationCreated", "schema:significantLinks", "schema:datePublished", "schema:bookEdition", "schema:containedIn"])) {                                            
+                    $label = $templateProperty->alternateLabel() ?: $property->label();
+                    if($key == "schema:significantLinks" && isset($itemValues["schema:ContentUrl"])) {
+                      $url = $itemValues["schema:contentUrl"]['values'][1]?->value();
+
+                      $values = [[
+                        '@type'   => 'uri',
+                        'o:label' => 'View the images',
+                        'o:uri'   => $url,
+                      ]];
+                    }
+                    else {
+                      $values = [
+                        new EmptyValue("text", "Not available")
+                      ];
+                    }
+                  }
+                  else if(!isset($itemValues[$key])) {
+                    continue;
+                  }
+                  else {
+                    $label = $templateProperty->alternateLabel() ?: $property->label();
+                    $values = $itemValues[$key]['values'];
+                  }
+                ?>
+                <?php if (in_array($key, ['schema:pagination', 'schema:author', 'schema:editor', 'schema:category', 'schema:isPartOf', 'schema:alternateName', 'schema:hasPart', 'schema:name' ])) continue; ?>
+                <div class="item-metadata-section__item-metadata-item item-metadata-item metadata-item full">
+                  <h5 class="item-metadata-item__metadata-item-title metadata-item-title h5">
+                    <?= $label?>
+                  </h5>
+                  <div class="item-metadata-item__metadata-values metadata-values">
+                    <?php if($key == 'schema:containedIn'): ?>
+                      <p class="metadata-value__metadata-item-text metadata-item-text body-text">
+                        <?= implode(' / ', $values); ?>
+                      </p>
+                    <?php else: ?>
+                      <?php foreach ($values as $value): ?>
+                        <div class="metadata-values__metadata-value metadata-value">
+                          <?php if (is_array($value) && ($value['@type'] ?? null) === 'uri'): ?>
+                            <?php if($key == "schema:significantLinks"): ?>
+                              <div class="metadata-value__metadata-arrow metadata-arrow">
+                                <img
+                                  src="<?= $this->assetUrl('img/full-arrow.svg') ?>"
+                                  alt="full arrow icon"
+                                />
+                              </div>
+                            <?php endif; ?>
+                            <a href="<?= $this->escapeHtml($value['o:uri']) ?>"
+                            class="metadata-value__metadata-value-link metadata-value-link body-text"
+                            target="_blank"
+                            rel="noopener">
+                              <?= $this->escapeHtml($value['o:label']) ?>
+                            </a>
+                          <?php elseif ($value->type() === 'uri'): ?>
+                            <?php if($key == "schema:significantLinks"): ?>
+                              <div class="metadata-value__metadata-arrow metadata-arrow">
+                                <img
+                                  src="<?= $this->assetUrl('img/full-arrow.svg') ?>"
+                                  alt="full arrow icon"
+                                />
+                              </div>
+                            <?php endif; ?>
+                            <a href="<?= $this->escapeHtml($value->uri()) ?>"
+                            class="metadata-value__metadata-value-link metadata-value-link body-text"
+                            target="_blank"
+                            rel="noopener">
+                              <?= $this->escapeHtml($value->value()) ?>
+                            </a>
+                          <?php elseif ($value->type() === 'resource'): ?>
+                            <?php $resource = $value->valueResource(); ?>
+                            <?= $resource ? $resource->link($value->asHtml(), null, ['class' => 'body-text']) : ''; ?>
+                          <?php else: ?>
+                            <p class="metadata-value__metadata-item-text metadata-item-text body-text">
+                              <?= $value->asHtml() ?>
+                            </p>
+                          <?php endif; ?>
+                        </div>
+                      <?php endforeach; ?>
+                    <?php endif; ?>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+            <?php endif; ?>
+          </div>
+          <div class="item-main-info-row__collaborator-info-section collaborators-info-section">
+            <div class="collaborators-info-section__top-title top-title metadata-item">
+              <h5 class="top-title__section-title section-title metadata-item-title h5">
+                Collaborators
+              </h5>
+            </div>
+            <div class="collaborators-info-section__collaborators-list collaborators-list">
+              <?php
+                $collaborators = [
+                  'Authors'    => 'schema:author',
+                  'Editors'    => 'schema:editor',
+                  'Publishers' => 'schema:publisher',
+                  'Other'      => 'schema:contributor',
+                ]
+              ?>
+              <?php foreach($collaborators as $key => $collaborator): ?>
+                <?php if($item->value($collaborator, ['all' => true]) != null): ?>
+                  <div class="collaborators-list__collaborator-type-section collaborator-type-section">
+                    <h6 class="collaborator-type-section__collaborator-type-label collaborator-type-label h6">
+                      <?= $key ?>
+                    </h6>
+                    <div class="collaborator-type-section__collaborator-type-list collaborator-type-list">
+                      <?php foreach($item->value($collaborator, ['all' => true]) ?: [] as $v): ?>
+                        <?php if ($v->uri()): ?>
+                          <div class="collaborator-type-list__collaborator-type-item collaborator-type-item">
+                            <div class="collaborator-type-item__collaborator-name-section collaborator-name-section">
+                              <div class="collaborator-name-section__metadata-arrow metadata-arrow">
+                                <img
+                                  src="<?= $this->assetUrl('img/full-arrow.svg') ?>"
+                                  alt="full arrow icon"
+                                />
+                              </div>
+                              <p class="collaborator-name-section__collaborator-name collaborator-name body-text">
+                                <?= $this->escapeHtml($v->value()) ?>
+                              </p>
+                            </div>
+                            <div class="collaborator-type-item__collaborator-link-section collaborator-link-section">
+                              <?php if(str_contains($v->uri(), 'viaf.org')): ?>
+                                <a class="collaborator-link-section__collaborator-link collaborator-link body-text" href="<?= $this->escapeHtmlAttr($v->uri()) ?>">Viaf</a>
+                              <?php elseif(str_contains($v->uri(), 'getty.edu')): ?>
+                                <a class="collaborator-link-section__collaborator-link collaborator-link body-text" href="<?= $this->escapeHtmlAttr($v->uri()) ?>">Ulan</a>
+                              <?php elseif(str_contains($v->uri(), 'wikipedia.org')): ?>
+                                <a class="collaborator-link-section__collaborator-link collaborator-link body-text" href="<?= $this->escapeHtmlAttr($v->uri()) ?>">Wiki</a>
+                              <?php endif; ?>
+                            </div>
+                          </div>
+                        <?php else: ?>
+                        <?php endif; ?>
+                      <?php endforeach; ?>
+                    </div>
+                  </div>
+                <?php endif; ?>
+              <?php endforeach; ?>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   <?php endif; ?>
 </div>

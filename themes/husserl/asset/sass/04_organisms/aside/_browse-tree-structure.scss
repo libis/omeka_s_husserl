@@ -8,15 +8,19 @@
         padding: 20px 30px 50px;
 
         .browse-top-items {
+            padding-top: 5px;
             margin-left: -20px;
             padding-left: 20px;
+            padding-right: 20px;
+            position: relative;
+            overflow: hidden;
         }
 
         .browse-items {
             display: flex;
             flex-direction: column;
-            gap: 30px;
-            width: 100%;
+            gap: 40px;
+            width: stretch;
 
             .browse-item {
                 position: relative;
@@ -39,8 +43,10 @@
                 }
                 
                 .browse-item-link.open { 
+                    font-weight: var(--semi);
+
                     .after-icon {
-                        top: 5px;
+                        top: 12px;
                         height: 5px;
                         background: url(/husserl/themes/husserl/asset/img/min.svg);
                         background-repeat: no-repeat;
@@ -52,11 +58,32 @@
                 .browse-item-link.page-item .after-icon {
                     display: none;
                 }
+
+                > .browse-item-link.open {
+                    &::after {
+                        content: "";
+                        position: absolute;
+                        left: -100px;
+                        right: -100px;
+                        top: -5px;
+                        height: 35px;
+                        background-color: #E9EFF5;
+                        z-index: -1;
+                    }
+                }
+
+                &:has(> ul > li > .browse-item-link.open) {
+                    > .browse-item-link.open {
+                        &::after {
+                            display: none;
+                        }
+                    }
+                }
             }
         }
 
         .inner-browse-items {
-            gap: 15px;
+            gap: 25px;
             margin-bottom: 10px;
 
             .browse-item {
@@ -64,7 +91,7 @@
             }
 
             .browse-item:first-child {
-                margin-top: 15px;
+                margin-top: 25px;
             }
         }
     }

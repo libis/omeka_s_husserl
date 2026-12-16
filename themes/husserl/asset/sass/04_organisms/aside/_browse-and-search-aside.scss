@@ -85,7 +85,7 @@
 
 @media screen and (min-width: 1024px) {
     .browse-search-aside {
-        width: calc(25% - 60px);
+        width: calc(40% - 60px);
         min-width: 270px;
         display: flex;
         flex-direction: column;
@@ -121,5 +121,17 @@
         .close-browse-search-nav-button {
             display: none;
         }
+    }
+}
+
+@media screen and (min-width: 1250px) {
+    .browse-search-aside {
+        width: calc(30% - 60px);
+    }
+}
+
+@media screen and (min-width: 1600px) {
+    .browse-search-aside {
+        width: calc(25% - 60px);
     }
 }

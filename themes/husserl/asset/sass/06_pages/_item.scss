@@ -102,6 +102,83 @@
                 position: unset;
                 padding: 0;
             }
+
+            //publication
+            .item-title-picture-section {
+                margin-top: 30px;
+                padding: 0 30px;
+                display: flex;
+                flex-direction: column;
+                gap: 35px;
+
+                .item-pub-image-section {
+                    width: 100%;
+                    height: auto;
+                    background-color: var(--third-bg-color);
+
+                    .item-pub-no-image {
+                        height: 500px;
+                        display: flex;
+                        flex-direction: row;
+                        align-items: center;
+                        justify-content: center;
+                    }
+
+                    img {
+                        width: 100%;
+                        height: auto;
+                    }
+                }
+
+                .item-pub-title-section {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 15px;
+
+                    h1 {
+                        font-size: 38px;
+                        color: var(--third-text-color);
+                        word-break: break-all;
+                        line-height: normal;
+                    }
+                }
+            }
+            .item-main-info-row {
+                display: flex;
+                flex-direction: column;
+                gap: 50px;
+                padding: 0 30px;
+                margin-top: 50px;
+
+                .item-main-info-section {
+                    display: flex;
+                    flex-direction: column;
+                    flex-wrap: wrap;
+                    gap: 35px;
+                    width: 100%;
+                }
+
+                .collaborators-info-section {
+                    background-color: var(--fourth-bg-color);
+                    padding: 30px;
+                    width: 100%;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 25px;
+
+                    .collaborators-list {
+                        display: flex;
+                        flex-direction: column;
+                        gap: 35px;
+
+                        .collaborator-type-section {
+                            display: flex;
+                            flex-direction: column;
+                            gap: 5px;
+                        }
+                    }
+                }
+            }
         }
         .item-publications-section {
             display: flex;
@@ -179,6 +256,57 @@
                         }
                     }
                 }
+
+                // publications
+                .item-title-picture-section {
+                    flex-direction: row;
+                    gap: 40px;
+                    padding: 0 60px;
+
+                    .item-pub-image-section {
+                        width: 25%;
+
+                        .item-pub-no-image {
+                            height: 300px;
+                        }
+                    }
+
+                    .item-pub-title-section {
+                        width: 75%;
+                        margin-top: 15px;
+
+                        h1 {
+                            font-size: 42px;
+                            font-weight: var(--medium);
+                        }
+                    }
+                }
+
+                .item-main-info-row {
+                    flex-direction: row;
+                    justify-content: space-between;
+                    gap: 20px;
+                    padding: 0 60px;
+                    margin-top: 60px;
+
+                    .item-main-info-section {
+                        width: 30%;
+                        margin-top: 30px;
+                    }
+
+                    .collaborators-info-section {
+                        height: -webkit-fill-available;
+                        width: 50%;
+
+                        .collaborators-list {
+                            .collaborator-type-section {
+                                .collaborator-type-label {
+                                    font-size: var(--h6-mobile);
+                                }
+                            }
+                        }
+                    }
+                }
             }
             .item-publications-section {
                 padding: 0 60px;
@@ -186,6 +314,21 @@
             .item-other-pages-section { 
                 padding: 0 60px;
             }  
+        }
+    }
+}
+
+@media screen and (min-width: 1300px) {
+    .item-page {
+        .item-information {
+            .item-top-information {
+                // publications
+                .item-title-picture-section {
+                    .item-pub-image-section {
+                        width: 15%;
+                    }
+                }
+            }
         }
     }
 }
